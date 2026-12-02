@@ -66,7 +66,14 @@ try {
   await clickSave();await saved();
 
   await customer('open');
+  const unverified=page.locator('tbody tr[data-id]').filter({hasText:'Keran wastafel'}).first();
+  await unverified.locator('button[data-action=to-eng]').click();
+  await checkVisible(page.getByText('Verifikasi laporan sebelum meneruskan.',{exact:false}));
   await act('request-add');
+  const reportDigits=dateJakarta().replace(/\D/g,'');
+  await fld('date').fill('');
+  await fld('date').pressSequentially(reportDigits,{delay:35});
+  assert.equal(await fld('date').inputValue(),dateJakarta());
   await fld('lot').fill('A-0101');
   await fld('name').fill('QA Pelapor E2E');
   await fld('reporter').selectOption('Pemilik');
@@ -80,9 +87,10 @@ try {
   assert.match(await row.innerText(),/Pesan Diterima/);
   await act('verify');await clickSave();await saved();
   assert.match(await row.innerText(),/Dalam Pengecekan/);
-  await act('to-eng');await clickSave();await saved();
+  await row.locator('button[data-action=to-eng]').click();
   assert.match(await row.innerText(),/Dalam Proses/);
-  await act('create-wo');await clickSave();await saved();
+  await row.locator('button[data-action=create-wo]').click();
+  await clickSave();await saved();
 
   await customer('wo');
   row=await selected(tr,'Filter No. Complain');
@@ -142,8 +150,19 @@ try {
   const download=await result;
   assert.match(await readFile(await download.path(),'utf8'),/"1250000"/);
 
+  await customer('open');
+  assert(await page.locator('button.row-action[data-action=to-eng]').first().isVisible());
+  await customer('items');
+  await page.selectOption('#size','25');
+  assert(await page.locator('[data-action=first]').isDisabled());
+  assert(await page.locator('[data-action=prev]').isDisabled());
+  assert(await page.locator('[data-action=last]').isDisabled());
+  assert(await page.locator('[data-action=next]').isDisabled());
+
   await customer('wo');
   await act('wo-add');
+  assert.equal(await modal.locator('select[name=type]').count(),0);
+  await checkVisible(modal.getByText('Internal',{exact:true}));
   await fld('lot').fill('A-0101');
   await fld('description').fill('Pemeliharaan simulasi');
   await fld('requestBy').fill('QA Admin');
@@ -156,9 +175,12 @@ try {
   await checkVisible(page.getByText('Balasan hanya tersedia', {exact:false}));
   await act('logout');
   await act('login-eng');
+  await go('Serah Terima Unit','handover-list');
+  await checkVisible(page.getByText('Belum tersedia dalam demo ini.'));
+  await checkVisible(page.getByRole('heading',{name:'List Handover Unit'}));
+  assert.equal(await page.getByRole('button',{name:'Tenancy Management',exact:false}).count(),0);
   await go('Debtor','debtor');
   await checkVisible(page.getByText('Belum tersedia dalam demo ini.'));
-  assert.equal(await page.getByRole('button',{name:'Tenancy Management',exact:false}).count(),0);
 
   await page.setViewportSize({width:390,height:820});
   await page.reload();

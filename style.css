@@ -195,6 +195,16 @@ th, td { padding: 6px 8px; text-align: left; vertical-align: middle; border-bott
 .data-grid th:last-child, .data-grid td:last-child { border-inline-end: 0; }
 th { background: #eff4ee; color: #294136; font-weight: 750; }
 .data-grid td { max-width: 28ch; overflow-wrap: anywhere; }
+.row-actions { white-space: nowrap; max-width: none; }
+.row-actions .row-action {
+  display: inline-block;
+  min-height: 24px;
+  padding: .12rem .38rem;
+  margin: 1px 2px 1px 0;
+  font-size: .73rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
 .data-grid tbody tr:nth-child(even) { background: #f8faf7; }
 .data-grid tbody tr[data-id], .data-grid tbody tr[tabindex] { cursor: pointer; }
 .data-grid tbody tr:hover { background: #eaf3eb; }
