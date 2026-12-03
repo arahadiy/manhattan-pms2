@@ -1,0 +1,18 @@
+{
+  "name": "manhattan-pms2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo lokal alur layanan penghuni Manhattan Condominium Medan.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node test/browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
