@@ -177,7 +177,7 @@ export function operationHandler(ui){
    dateField('dob','Tanggal lahir',o.dateLabel(p.dob),false)+select('sex','Jenis kelamin',options(['Perempuan','Laki-laki']),p.sex||'',false)+
    input('religion','Agama',p.religion||'')+input('citizenId','ID warga (demo)',p.citizenId||'')+input('accessCard','Kartu akses',p.accessCard||'');
  const form=()=>ui.dialog.querySelector('form');
- return (action,row,{db,period,actor,screen,finish})=>{
+ return (action,row,{db,period,actor,screen,finish,practiceLot=''})=>{
   const expect=(f,msg)=>async (v,form)=>{f(v,form);return finish(msg);};
   switch(action){
    case 'type-add':
@@ -213,7 +213,7 @@ export function operationHandler(ui){
    case 'person-edit':{
     const p=action==='person-edit'?needRow(row):{};
     const kind=p.kind||(action==='renter-add'?'Penyewa':action==='owner-add'?'Pemilik':'Penghuni');
-    const defaultLot=p.lot||selectedLot(row);
+    const defaultLot=p.lot||selectedLot(row)||practiceLot;
     const ownerName=db.units.find(u=>u.lot===defaultLot)?.name;
     const tenure=kind==='Penyewa';
     modal(p.id?'Ubah Profil · '+p.lot:action==='owner-add'?'Input Owner':tenure?'Input Penyewa':'Tambah Penghuni',
@@ -284,7 +284,7 @@ export function operationHandler(ui){
    case 'meter-add':
    case 'meter-edit':{
     const r=action==='meter-edit'?needRow(row):{};
-    return modal(r.id?'Koreksi Meter':'Tambah Meter',lot(r.lot)+month('period','Periode',period)+dateField('date','Tanggal baca',ui.model.dateLabel(r.date)||(period===ui.model.currentPeriod()?today():ui.model.dateLabel(period+'-01')))+
+    return modal(r.id?'Koreksi Meter':'Tambah Meter',lot(r.lot||practiceLot)+month('period','Periode',period)+dateField('date','Tanggal baca',ui.model.dateLabel(r.date)||(period===ui.model.currentPeriod()?today():ui.model.dateLabel(period+'-01')))+
       input('e0','Listrik awal',r.e0==null?'':String(r.e0/100),number)+input('e1','Listrik akhir',r.e1==null?'':String(r.e1/100),number)+
       input('w0','Air awal',r.w0==null?'':String(r.w0/100),number)+input('w1','Air akhir',r.w1==null?'':String(r.w1/100),number)+
       file('ePhoto','Foto listrik','image/*')+file('wPhoto','Foto air','image/*')+name('Petugas',actor),
@@ -327,7 +327,7 @@ export function operationHandler(ui){
    case 'contract-add':{
     const packages=o.contractPackages(db);
     if(!packages.length) throw Error('Belum ada paket aktif. Tambahkan paket mingguan atau bulanan di Master Data.');
-    modal('Kontrak Housekeeping',lot(selectedLot(row))+select('code','Paket dari Master Data',options(packages.map(x=>[x.code,x.description+' · '+x.quota+' kali'])))+
+    modal('Kontrak Housekeeping',lot(selectedLot(row)||practiceLot)+select('code','Paket dari Master Data',options(packages.map(x=>[x.code,x.description+' · '+x.quota+' kali'])))+
       dateField('start','Mulai kontrak',today())+dateField('end','Akhir kontrak','')+
       '<p class="wide muted" data-price aria-live="polite"></p>',
       expect(v=>o.saveContract(db,v,actor),'Kontrak disimpan.'));

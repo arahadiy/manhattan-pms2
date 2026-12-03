@@ -33,6 +33,7 @@ const assetTypes = new Map([
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],
   ['/operations.mjs', 'text/javascript; charset=utf-8'],
   ['/operations-ui.mjs', 'text/javascript; charset=utf-8'],
+  ['/practice.mjs', 'text/javascript; charset=utf-8'],
   ['/sync.mjs', 'text/javascript; charset=utf-8'],
 ]);
 

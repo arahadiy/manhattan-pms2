@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const TYPES={ 'index.html':'text/html','style.css':'text/css' };
 const assets={};
-for(const name of ['index.html','style.css','app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','sync.mjs']){
+for(const name of ['index.html','style.css','app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','practice.mjs','sync.mjs']){
  assets['/'+name]={type:(TYPES[name]||'text/javascript')+'; charset=utf-8',body:await readFile(name,'utf8')};
 }
 const worker=await readFile('worker/room.mjs','utf8');

@@ -1,11 +1,13 @@
 import * as d from './domain.mjs';
 import * as operations from './operations.mjs';
+import { createPractice, practiceGuide } from './practice.mjs';
 import { operationsScreens, periodScreens, screenHints, caseSearch, operationHandler, stringifyCSV } from './operations-ui.mjs';
 import { roomCode, validRoom, savedRoom, rememberRoom, syncRoom } from './sync.mjs';
 import { demoUsers, getDemoUser, chooseDemoUser, clearDemoUser } from './demo-login.mjs';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const key = 'manhattan-pms2-demo-data-v1';
+const practiceKey = 'manhattan-pms2-practice-v1';
 function seedDemo() {
   const data=operations.upgrade(d.seed());
   const actor='QA Demo', period=operations.currentPeriod(), date=d.dateJakarta();
@@ -24,8 +26,20 @@ function read() {
   } catch { /* Invalid local demo data falls back to the sample workspace. */ }
   return seedDemo();
 }
-let db = operations.upgrade(read()), user = getDemoUser(), screen = 'home', selected = '', page = 1, size = 25;
-let filters = {}, quick = '', message = '', isError = false, period = operations.currentPeriod();
+const practiceUsers=[...demoUsers,{role:'hk',name:'QA Housekeeping',label:'Housekeeping'}];
+function readPractice(){
+  try{
+    const saved=JSON.parse(sessionStorage.getItem(practiceKey));
+    if(saved?.practice?.cases&&saved.practice.period&&Array.isArray(saved.units)) return saved;
+  }catch{ /* Ordinary mode stays available if the training tab has no saved data. */ }
+  return null;
+}
+const restoredPractice=readPractice();
+let practiceMode=Boolean(restoredPractice), workspaceVersion=0, practiceLot='';
+let db=restoredPractice||operations.upgrade(read());
+let user=practiceMode?practiceUsers.find(u=>u.role===db.practice.role)||null:getDemoUser();
+let screen=practiceMode?'practice':'home', selected='', page=1, size=25;
+let filters = {}, quick = '', message = '', isError = false, period = db.practice?.period||operations.currentPeriod();
 let room = savedRoom(), revision = 0, persisting = false, loadingRoom = false;
 let year = d.dateJakarta().slice(-4), from = '', until = '';
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,6 +56,7 @@ const handoverEng = [['handover-list','List Handover Unit']];
 const hk=[['hk-contracts','Kontrak']];
 const master=[['items','Katalog Barang & Jasa'],['unit-rates','IPL & SF per Unit']];
 const tenancyStaff=()=>['cs','master'].includes(user?.role);
+const housekeepingStaff=()=>tenancyStaff()||practiceMode&&user?.role==='hk';
 const debtor = [['debtor','Debtor Account']];
 const ar = [['meters','Pembacaan Meter'],['ipl','Penagihan Bulanan'],['we','Generate Invoice WE']];
 const tableId = row => String(row.id ?? row.code ?? row.lot);
@@ -56,7 +71,15 @@ const badge = status => `<span class="status ${tone(status)}">${E(status)}</span
 const safeAttachment = f => typeof f?.data === "string" && /^data:(?:image\/(?:png|jpeg|gif|webp)|application\/(?:pdf|octet-stream)|text\/plain);base64,[a-z0-9+/=]+$/i.test(f.data);
 const attach = file => safeAttachment(file) ? `<a class="file-link" download="${E(file.name)}" href="${E(file.data)}">${E(file.name)}</a>` : E(file?.name || file || '—');
 function shell(content) {
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<div class="header-actions">${counter('wo','WO Pending',pending().length)}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&!r.inactive&&r.end<d.dateKey(tonight())).length):''}<span class="user-chip">${E(user.name)}</span>${btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout','Keluar','↪')}</div>` : ''}</header>${user ? `<nav class="menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>${tenancyStaff()?group('Tenancy Management',tenancy):''}${group('Customer Services',customer)}${group('Serah Terima Unit',user.role==='eng'?handoverEng:handoverCs)}${tenancyStaff()?group('Housekeeping',hk):''}${user.role==='master'?group('Master Data',master):''}${user.role==='eng'?group('Account Receivable',ar):['fin','master'].includes(user.role)?group('Debtor',debtor)+group('Account Receivable',ar):''}</nav>` : ''}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan WO" hidden></section>`;
+  const hkOnly=practiceMode&&user?.role==='hk';
+  const practiceBanner=practiceMode?`<div class="practice-banner"><div><strong>MODE LATIHAN</strong><span>Data fiktif · ${E(db.practice.period)} · tersimpan di tab ini</span></div>
+    <div class="practice-actions">${user?btn('practice-guide','Panduan Latihan','')+
+      btn('practice-reset','Acak Ulang','↻'):''}${btn('practice-exit','Keluar Mode Latihan','↪')}</div></div>`:'';
+  const navigation=user?`<nav class="menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
+    ${hkOnly?'':(tenancyStaff()?group('Tenancy Management',tenancy):'')+group('Customer Services',customer)+group('Serah Terima Unit',user.role==='eng'?handoverEng:handoverCs)}
+    ${housekeepingStaff()?group('Housekeeping',hk):''}${user.role==='master'?group('Master Data',master):''}
+    ${user.role==='eng'?group('Account Receivable',ar):['fin','master'].includes(user.role)?group('Debtor',debtor)+group('Account Receivable',ar):''}</nav>`:'';
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<div class="header-actions">${hkOnly?'':counter('wo','WO Pending',pending().length)}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&!r.inactive&&r.end<d.dateKey(tonight())).length):''}<span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan WO" hidden></section>`;
 }
 const col = (label, value, html) => ({ label, value, html });
 const val = key => o => o[key];
@@ -119,7 +142,8 @@ const allows = action => {
  if(catalogueActions.includes(action)||screen==='items'&&action==='import-csv') return user?.role==='master';
  if (['meter-add','meter-edit','meter-confirm'].includes(action)||screen==='meters'&&action==='import-csv') return user?.role==='eng';
  if (['issue-month','service-add','break-save','credit-save','pay-invoice'].includes(action)) return ['fin','master'].includes(user?.role);
- if (tenancyActions.includes(action)||['contract-add','contract-end'].includes(action) ||
+ if (['contract-add','contract-end'].includes(action)) return housekeepingStaff();
+ if (tenancyActions.includes(action)||
     ['lot-master','active'].includes(screen)&&action==='import-csv') return tenancyStaff();
  return true;
 };
@@ -177,17 +201,34 @@ function rows() {
   alert.textContent=message;
   alert.dataset.error=String(isError);
 }
+function practicePage(){
+  const guide=practiceGuide(db,user.role);
+  const completed=guide.steps.filter(s=>s.done||s.checked).length;
+  return `<section class="panel"><div class="panel-title practice-heading"><div><div class="section-kicker">PANDUAN LATIHAN</div>
+    <h1>${E(guide.title)}</h1><p>${E(guide.priority)}</p></div><span class="table-count">${completed} dari ${guide.steps.length} langkah</span></div>
+    <div class="practice-intro"><p>Mulai dari langkah pertama atau pilih kasus yang ingin dicoba. Tugas yang tersimpan akan ditandai otomatis. Tandai sendiri langkah yang hanya perlu diperiksa.</p>
+    <div class="practice-roles" aria-label="Peran latihan">${practiceUsers.map(u=>`<button type="button" class="button" data-action="login-${u.role}" aria-pressed="${user.role===u.role}">${E(u.label)}</button>`).join('')}</div></div>
+    <ol class="practice-list">${guide.steps.map(s=>`<li><div><h2>${E(s.title)}</h2>
+      ${s.query?`<p class="practice-ref">${E(s.query)}</p>`:''}<p>${E(s.detail)}</p></div>
+      <div class="practice-step-actions"><button type="button" class="button primary" data-practice-step="${E(s.id)}">Buka ${E(titleFor[s.screen])}</button>
+      ${s.done?'<span class="status done">✓ Selesai</span>':`<label class="check-option practice-check"><input type="checkbox" data-practice-check="${E(s.id)}" ${s.checked?'checked':''}> Tandai selesai</label>`}</div>
+    </li>`).join('')}</ol></section>`;
+}
 function home() {
+  if(practiceMode&&user.role==='hk') return practicePage();
   return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">RINGKASAN PROYEK</div><h1>Home</h1><p>Manhattan Condominium Medan · data simulasi</p><label class="home-search">Cari Unit / Penghuni <input type="search" id="home-search" placeholder="Q 7A, Queen, atau nama"><span id="home-results" aria-live="polite"></span></label></div><span class="table-count">1 proyek</span></div><div class="stats-grid"><div class="stat"><span>Unit Sudah STR</span><strong>${db.units.filter(u=>u.str).length}</strong></div><div class="stat"><span>WO Pending</span><strong>${pending().length}</strong></div></div><div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="grid-scroll"><table class="data-grid"><thead><tr>${d.statuses.map(s=>`<th scope="col">${badge(s)}</th>`).join('')}</tr></thead><tbody><tr>${d.statuses.map(s=>`<td><button type="button" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${db.requests.filter(r=>r.status===s).length}</button></td>`).join('')}</tr></tbody></table></div></section>`;
 }
 function render() {
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2</div><h1>Masuk ke demo</h1><p>Pilih peran untuk mencoba alur kerja dengan data simulasi. Tidak memerlukan kata sandi.</p><div class="login-actions">${demoUsers.map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'→',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
-  shell(screen==='home'?home():screen in toolbarFor||screen in operationsScreens?grid():`<section class="panel"><div class="panel-title"><h1>${E(titleFor[screen])}</h1></div><div class="notice"><strong>Belum tersedia dalam demo ini.</strong><p>Fokus draft ini adalah alur laporan penghuni sampai Work Order ditutup. Buka menu Customer Services untuk mencoba.</p></div></section>`);
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2</div><h1>Masuk ke demo</h1><p>Pilih peran untuk mencoba alur kerja dengan data simulasi. Tidak memerlukan kata sandi.</p><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'→',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  shell(screen==='practice'&&practiceMode?practicePage():screen==='home'?home():screen in toolbarFor||screen in operationsScreens?grid():`<section class="panel"><div class="panel-title"><h1>${E(titleFor[screen])}</h1></div><div class="notice"><strong>Belum tersedia dalam demo ini.</strong><p>Fokus draft ini adalah alur laporan penghuni sampai Work Order ditutup. Buka menu Customer Services untuk mencoba.</p></div></section>`);
   rows();
 }
 function go(id,status) {
-  if(!Object.hasOwn(titleFor,id)||id==='unit-rates'&&user?.role!=='master'||id==='hk-contracts'&&!tenancyStaff()) return;
-  screen=id; filters={}; quick=''; selected=''; message=''; page=1;
+  if(id==='practice'&&!(practiceMode&&user)) return;
+  if(id!=='practice'&&!Object.hasOwn(titleFor,id)) return;
+  if(id==='unit-rates'&&user?.role!=='master'||id==='hk-contracts'&&!housekeepingStaff()) return;
+  if(user?.role==='hk'&&!['home','practice','hk-contracts'].includes(id)) return;
+  screen=id; filters={}; quick=''; selected=''; message=''; page=1; practiceLot='';
   if(status) filters[14]=status;
   render();
 }
@@ -253,7 +294,46 @@ async function shrinkImage(file,maxSide=1280,quality=0.72){
     return {name:file.name.replace(/\.[^.]+$/,'')+'.jpg',data};
   }catch{return null;}
 }
+function storePractice(data){
+  sessionStorage.setItem(practiceKey,JSON.stringify(data));
+}
+function enterPractice(role){
+  const next=createPractice(crypto.getRandomValues(new Uint32Array(1))[0]);
+  next.practice.role=role;
+  storePractice(next);
+  workspaceVersion++; practiceMode=true; db=next; period=next.practice.period;
+  dialog.close(); go('practice');
+}
+function exitPractice(){
+  sessionStorage.removeItem(practiceKey);
+  workspaceVersion++; practiceMode=false;
+  db=operations.upgrade(read()); revision=0; period=operations.currentPeriod();
+  user=getDemoUser(); dialog.close(); go('home'); void refreshRoom();
+}
+function practicePrompt(action){
+  const reset=action==='practice-reset';
+  if(action==='practice-enter'){
+    try{enterPractice(user.role);}catch(e){
+      modal('Mode Latihan',detail('Penyimpanan','Tab ini tidak dapat menyimpan latihan. '+e.message));
+    }
+    return;
+  }
+  modal(reset?'Acak ulang data latihan?':'Keluar dari Mode Latihan?',
+    detail('Data latihan',reset?'Kasus baru menggantikan latihan dan progres dalam tab ini.':'Data dan progres latihan dalam tab ini akan dihapus.'),
+    ()=>reset?enterPractice(user.role):exitPractice(),reset?'Acak ulang':'Keluar dari latihan');
+}
+function navigatePractice(id){
+  const step=practiceGuide(db,user.role).steps.find(s=>s.id===id);
+  if(!step) return;
+  period=step.period;
+  go(step.screen);
+  quick=step.query;
+  practiceLot=db.units.some(u=>u.lot===quick)?quick:'';
+  if(document.querySelector('#smart-search')) document.querySelector('#smart-search').value=quick;
+  rows();
+}
 async function saveChanges(){
+  if(practiceMode){storePractice(db);return;}
   if(!room){localStorage.setItem(key,JSON.stringify(db));return;}
   if(!revision) throw Error('Muat ruang bersama sebelum menyimpan perubahan.');
   persisting=true;
@@ -275,12 +355,12 @@ async function finish(text) {
   dialog.close(); message=text;isError=false;render();
 }
 async function refreshRoom(){
-  if(!room||persisting||loadingRoom||dialog.open) return;
+  if(practiceMode||!room||persisting||loadingRoom||dialog.open) return;
   loadingRoom=true;
-  const code=room;
+  const code=room, version=workspaceVersion;
   try {
     const fresh=await syncRoom(code);
-    if(room===code&&fresh.revision>revision&&!persisting&&!dialog.open){
+    if(!practiceMode&&version===workspaceVersion&&room===code&&fresh.revision>revision&&!persisting&&!dialog.open){
       db=operations.upgrade(fresh.state);
       revision=fresh.revision;
       render();
@@ -493,12 +573,12 @@ function woView(o) {
 }
 function print(o,completion=false) {
   const sheet=document.querySelector('#print-sheet');
-  sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>WORK ORDER · DOKUMEN DEMO</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('No. Unit',o.lot)+detail('Nama',o.name)+detail('Tanggal',o.date)+detail('Diminta Oleh',o.requestBy)}</div><h3>Uraian</h3><p>${E(o.description)}</p><h3>Item & Service</h3>${itemTable(o)}`;
+  sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>WORK ORDER · ${practiceMode?'MODE LATIHAN':'DOKUMEN DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('No. Unit',o.lot)+detail('Nama',o.name)+detail('Tanggal',o.date)+detail('Diminta Oleh',o.requestBy)}</div><h3>Uraian</h3><p>${E(o.description)}</p><h3>Item & Service</h3>${itemTable(o)}`;
   if(completion&&o.closing){
     const c=o.closing;
     const photos=[['Sebelum',c.beforePhoto],['Sesudah',c.photo]].map(([label,f])=>
       safeAttachment(f)&&f.data.startsWith('data:image/')?`<figure><img src="${E(f.data)}" alt="${label}"><figcaption>${label}</figcaption></figure>`:'').join('');
-    sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>LAPORAN PENUTUPAN · DEMO</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('Unit',o.lot)+detail('Mulai kerja',c.startDate+' '+c.startTime)+detail('Penutupan',c.closeDate+' '+c.closeTime)+detail('Durasi',d.duration(o).text)+detail('Petugas',c.by)+detail('Tanda tangan',c.signedAt?c.by:'')}</div><h3>Tindakan</h3><p>${E(c.action)}</p><div class="print-photos">${photos}</div>`;
+    sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>LAPORAN PENUTUPAN · ${practiceMode?'MODE LATIHAN':'DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('Unit',o.lot)+detail('Mulai kerja',c.startDate+' '+c.startTime)+detail('Penutupan',c.closeDate+' '+c.closeTime)+detail('Durasi',d.duration(o).text)+detail('Petugas',c.by)+detail('Tanda tangan',c.signedAt?c.by:'')}</div><h3>Tindakan</h3><p>${E(c.action)}</p><div class="print-photos">${photos}</div>`;
   }
   sheet.hidden=false;
   window.print();
@@ -513,12 +593,14 @@ function exportCsv(){
   const cols=columns(), report=screen==='report';
   const head=[...cols.map(c=>c.label),...(report?['Total Item (Rp)']:[])];
   const values=filtered().map(row=>[...cols.map(c=>c.value(row)),...(report?[row.lines.filter(l=>!l.removed).reduce((n,l)=>n+(l.total??l.qty*l.price),0)]:[])]);
-  download(report?'work-order-demo.csv':screen+'-demo.csv',stringifyCSV([head,...values]));
+  download((practiceMode?'latihan-':'')+(report?'work-order-demo.csv':screen+'-demo.csv'),stringifyCSV([head,...values]));
 }
 const handleOperation = operationHandler({modal,input,dateField,select,options,textarea,lot,file,detail,field,E,today:tonight,dialog,
  model:operations,currency:d.money,download,replaceState:v=>{db=v;}});
 
 app.addEventListener('click', e=>{
+  const jump=e.target.closest('[data-practice-step]');
+  if(jump&&practiceMode&&user){navigatePractice(jump.dataset.practiceStep);return;}
   const pickedUnit=e.target.closest('[data-home-lot]');
   if(pickedUnit){
     go('lot-master');quick=pickedUnit.dataset.homeLot;rows();
@@ -557,9 +639,27 @@ app.addEventListener('click', e=>{
   if(row){selectRow(row);return;}
   if(!action)return;
   if(persisting){inform('Sedang menyimpan ruang. Coba lagi sesaat.',true);return;}
-  if(action.startsWith('login-')){user=chooseDemoUser(action.slice(6));go('home');return;}
-  if(action==='open-room'){roomDialog();return;}
-  if(action==='logout'){clearDemoUser();user=null;go('home');return;}
+  if(action.startsWith('login-')){
+    const role=action.slice(6);
+    if(practiceMode){
+      const next=practiceUsers.find(u=>u.role===role);
+      if(!next) return;
+      storePractice({...db,practice:{...db.practice,role}});
+      db.practice.role=role; user=next; go('practice');
+    } else {user=chooseDemoUser(role);go('home');}
+    return;
+  }
+  if(action==='practice-guide'&&practiceMode){go('practice');return;}
+  if(action==='practice-enter'&&user&&!practiceMode||
+     action==='practice-reset'&&user&&practiceMode||action==='practice-exit'&&practiceMode){practicePrompt(action);return;}
+  if(action==='open-room'&&!practiceMode){roomDialog();return;}
+  if(action==='logout'){
+    if(practiceMode){
+      storePractice({...db,practice:{...db.practice,role:''}});
+      db.practice.role='';
+    } else clearDemoUser();
+    user=null;go('home');return;
+  }
   if(action==='first'||action==='prev'||action==='next'||action==='last'){
     const pages=Math.max(1,Math.ceil(filtered().length/size));
     page=action==='first'?1:action==='last'?pages:page+(action==='prev'?-1:1);
@@ -572,7 +672,7 @@ app.addEventListener('click', e=>{
   if(action==='export'||action==='export-grid'){exportCsv();return;}
   if(groupActions.has(action)){
     if(!allows(action)) return;
-    try {handleOperation(action,current(),{db,period,screen,actor:user.name,finish});}
+    try {handleOperation(action,current(),{db,period,screen,actor:user.name,finish,practiceLot});}
     catch(error){inform(error.message,true);}
     return;
   }
@@ -605,7 +705,7 @@ app.addEventListener('keydown',e=>{
   if(e.key==='Escape')app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
 });
 app.addEventListener('input',e=>{
-  if(e.target.id==='smart-search'){quick=e.target.value;page=1;rows();return;}
+  if(e.target.id==='smart-search'){quick=e.target.value;page=1;practiceLot='';rows();return;}
   if(e.target.id==='home-search'){
     const q=e.target.value.trim();
     const hits=q?db.units.filter(u=>operations.unitSearch(u,q)||db.people.some(p=>p.lot===u.lot&&p.name.toLowerCase().includes(q.toLowerCase()))).slice(0,12):[];
@@ -615,6 +715,13 @@ app.addEventListener('input',e=>{
   if(e.target.hasAttribute('data-filter')){filters[e.target.dataset.filter]=e.target.value;page=1;rows();}
 });
 app.addEventListener('change',e=>{
+  if(practiceMode&&e.target.hasAttribute('data-practice-check')){
+    const id=e.target.dataset.practiceCheck;
+    const checked={...db.practice.checked,[id]:e.target.checked};
+    try{storePractice({...db,practice:{...db.practice,checked}});db.practice.checked=checked;render();}
+    catch{e.target.checked=Boolean(db.practice.checked[id]);}
+    return;
+  }
   if(e.target.id==='screen-period'&&e.target.value){period=e.target.value;selected='';page=1;rows();}
   if(e.target.id==='size'){size=Number(e.target.value);page=1;selected='';rows();}
 });
@@ -676,7 +783,7 @@ render();
 if(typeof window!=='undefined'){
   window.addEventListener('focus',()=>{void refreshRoom();});
   window.addEventListener('storage',event=>{
-    if(!room&&event.key===key&&!dialog.open&&!persisting){db=operations.upgrade(read());render();}
+    if(!practiceMode&&!room&&event.key===key&&!dialog.open&&!persisting){db=operations.upgrade(read());render();}
   });
   setInterval(()=>{if(!document.hidden)void refreshRoom();},5000);
   void refreshRoom();

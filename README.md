@@ -32,13 +32,20 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, 
 - **CSV.** Mulai dari Template CSV di Item Master, Lot Master, Active Tenant, atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
 - **Sinkronisasi.** Pilih Sinkronisasi untuk membuat ruang demo atau memasukkan kode yang sudah dibagikan. Peserta yang memegang kode dapat mengakses data ruang tersebut. Versi perubahan mencegah perangkat menimpa perubahan satu sama lain. Di server lokal ruang hanya bertahan selama proses server berjalan. Hosting menggunakan penyimpanan terpisah milik PMS2.
 
+## Mode Latihan
+
+- Masuk sebagai salah satu peran demo, lalu pilih **Mode Latihan**. Panduan berisi kasus untuk Tenant Relations, Engineering, Finance, Housekeeping, dan Master.
+- Gunakan **Buka** pada langkah untuk masuk ke layar kerja dengan pencarian dan periode yang sesuai. Ganti peran melalui panduan untuk mengikuti satu kasus lintas departemen.
+- Data latihan fiktif tersimpan dalam tab browser. Perubahan latihan tidak disinkronkan ke ruang demo biasa. **Acak Ulang** mengganti kasus dan progres. **Keluar Mode Latihan** menghapus latihan di tab tersebut.
+- Housekeeping tersedia sebagai peran khusus latihan. Alurnya mencakup kontrak dan paket dalam aplikasi.
+
 ## Pengujian
 
 ```sh
 npm test
 npm run test:e2e
 node test/operations-browser.mjs
-node test/gm-browser.mjs
+node test/gm-browser.mjs\nnode test/practice-browser.mjs
 ```
 
 Tes browser memerlukan Playwright dan Chromium yang tersedia pada lingkungan pengujian; keduanya tidak diperlukan untuk menjalankan aplikasi.

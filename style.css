@@ -385,3 +385,36 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
 .print-photos img { display: block; max-width: 280px; max-height: 220px; object-fit: contain; }
 
 .row-cell-button { font-size: inherit; padding: .2rem .45rem; }
+
+.practice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  flex-wrap: wrap;
+  padding: .5rem clamp(.75rem, 3vw, 2.25rem);
+  color: #472f12;
+  background: #f8edda;
+  border-bottom: 1px solid #ddc49b;
+}
+.practice-banner strong { font-size: .76rem; letter-spacing: .055em; }
+.practice-banner span { margin-inline-start: .6rem; font-size: .8rem; }
+.practice-actions, .practice-roles, .practice-step-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.practice-actions .button { background: #fff9ef; color: #472f12; border-color: #c8a46a; }
+.practice-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem 1rem; }
+.practice-heading p { max-width: 79ch; }
+.practice-intro { padding: .75rem 1rem; }
+.practice-intro p { margin: 0 0 .55rem; }
+.practice-roles button[aria-pressed="true"] { color: white; background: var(--deep); border-color: var(--deep); }
+.practice-list { margin: 0; padding: 0 1rem .75rem 2.6rem; }
+.practice-list li { padding: .75rem .2rem .8rem; border-top: 1px solid var(--line); }
+.practice-list li::marker { color: var(--deep); font-weight: 700; }
+.practice-list h2 { margin: 0; font-size: 1rem; }
+.practice-list p { margin: .25rem 0 .5rem; max-width: 82ch; }
+.practice-list .practice-ref { font-weight: 700; color: var(--deep); margin: .15rem 0 0; }
+.practice-check { padding: .2rem .35rem; }
