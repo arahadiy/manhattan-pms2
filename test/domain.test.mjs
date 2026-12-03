@@ -131,3 +131,17 @@ test('item line price is a numeric snapshot; remove leaves line history', () => 
   assert.equal(next.id,'L2');
   assert.equal(next.price,45000);
 });
+
+test('BUAT WO is blocked until the request is verified and routed, and only once', async () => {
+  const { woBlocker } = await import('../domain.mjs');
+  const db = seed(now);
+  const req = addRequest(db,requestInput);
+  assert.match(woBlocker(req),/Verifikasi dan teruskan/);
+  verifyRequest(db,req.id,{date:today,by:'QA CS 1'});
+  assert.match(woBlocker(req),/Verifikasi dan teruskan/);
+  routeRequest(db,req.id,'Engineering');
+  assert.equal(woBlocker(req),'');
+  const order = createWO(db,req.id,{date:today});
+  assert.equal(woBlocker(req),`Laporan ini sudah memiliki WO ${order.id}.`);
+  assert.throws(()=>createWO(db,req.id,{date:today}),/sudah memiliki WO/);
+});
