@@ -152,10 +152,17 @@ export function addWO(db,input) {
   db.orders.unshift(order);
   return order;
 }
+// Why a WO cannot be made from this request yet ('' when it can). Shared by the form and createWO.
+export function woBlocker(request) {
+  if (!request) return 'Pilih baris terlebih dahulu.';
+  if (request.woId) return `Laporan ini sudah memiliki WO ${request.woId}.`;
+  if (request.status !== statuses[2] || !request.dept) return 'Verifikasi dan teruskan laporan (WO TO ENG / WO TO CS) sebelum membuat WO.';
+  return '';
+}
 export function createWO(db, requestId, details = {}) {
   const request = findById(db.requests,requestId);
-  requireThat(request.status === statuses[2] && request.dept, 'Verifikasi dan teruskan laporan sebelum membuat WO.');
-  requireThat(!request.woId, 'Laporan ini sudah memiliki WO.');
+  const blocker = woBlocker(request);
+  requireThat(!blocker, blocker);
   const base = {
     ...orderBase(db,'EX'), requestId:request.id, dept:request.dept,
   };

@@ -131,7 +131,7 @@ const input = (name,label,value='',opts={}) => field(name,label,`<input name="${
 const dateField = (name,label,v,required=true) => input(name,label,v,{required,attrs:'inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" data-date'});
 const select = (name,label,choices,value='',required=true) => field(name,label,`<select name="${name}" ${required?'required':''}>${choices.map(c=>{ const [id,display]=Array.isArray(c)?c:[c,c];return `<option value="${E(id)}"${id===value?' selected':''}>${E(display)}</option>`; }).join('')}</select>`,required);
 const textarea = (name,label,value='',required=false) => field(name,label,`<textarea name="${name}" rows="3"${required?' required':''}>${E(value)}</textarea>`,required,true);
-const file = (name,label,accept='') => field(name,label,`<input name="${name}" type="file"${accept?` accept="${accept}"`:''}><small>Maks. 750 KB. Hanya berkas uji/demo.</small>`,false,true);
+const file = (name,label,accept='') => field(name,label,`<input name="${name}" type="file"${accept?` accept="${accept}"`:''}><small>Foto otomatis diperkecil. Berkas lain maks. 750 KB. Hanya berkas uji/demo.</small>`,false,true);
 const lot = (value='',required=true) => input('lot','No. Unit',value,{required,attrs:'list="lot-suggestions" autocomplete="off"'})+`<datalist id="lot-suggestions">${db.units.map(u=>`<option value="${E(u.lot)}">${E(u.name)}</option>`).join('')}</datalist>`;
 const options = (xs) => [['','Pilih…'],...xs];
 function modal(title, body, submit, label='Simpan') {
@@ -151,8 +151,10 @@ function modal(title, body, submit, label='Simpan') {
         if(values[name] instanceof File){
           const f=values[name];
           if(!f.size){values[name]=null;continue;}
-          if(f.size>750*1024)throw new Error('Berkas terlalu besar. Batas unggahan demo 750 KB.');
           if(name==='photo'&&!f.type.startsWith('image/')) throw new Error('Foto penutupan harus berupa gambar.');
+          const shrunk=f.type.startsWith('image/')?await shrinkImage(f):null;
+          if(shrunk){values[name]=shrunk;continue;}
+          if(f.size>750*1024)throw new Error('Berkas terlalu besar. Batas unggahan demo 750 KB.');
           const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(f);});
           values[name]={name:f.name,data};
         }
@@ -164,6 +166,25 @@ function modal(title, body, submit, label='Simpan') {
       if(el){el.textContent=err.name==='QuotaExceededError'?'Penyimpanan demo penuh. Gunakan berkas lebih kecil.':err.message;el.hidden=false;}
     }finally{button.disabled=false;}
   });
+}
+// Photos are resized (longest side 1280 px, JPEG) before saving, so a phone photo of several MB
+// becomes roughly 150-300 KB and many more fit in the browser's demo storage.
+// Returns null when the browser cannot read the image; the caller then keeps the original file.
+async function shrinkImage(file,maxSide=1280,quality=0.72){
+  try{
+    const bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    bitmap.close?.();
+    const data=canvas.toDataURL('image/jpeg',quality);
+    if(!data.startsWith('data:image/jpeg'))return null;
+    return {name:file.name.replace(/\.[^.]+$/,'')+'.jpg',data};
+  }catch{return null;}
 }
 function finish(text) {
   localStorage.setItem(key,JSON.stringify(db));
@@ -200,13 +221,18 @@ function requestRowAction(action,id) {
   const r=db.requests.find(x=>x.id===id);
   if(!r) return;
   selected=id;
-  if(action==='create-wo'){message='';orderForm(null,r);rows();return;}
+  if(action==='create-wo'){openCreateWO(r);return;}
   try {
     d.routeRequest(db,id,action==='to-eng'?'Engineering':'CS');
     finish(`${id} diteruskan ke ${action==='to-eng'?'Engineering':'CS'}: Dalam Proses.`);
   } catch (err) {
     inform(err.message,true);
   }
+}
+function openCreateWO(r){
+  const blocker=d.woBlocker(r);
+  if(blocker){inform(blocker,true);return;}
+  message='';rows();orderForm(null,r);
 }
 function orderForm(existing=null,request=null){
   const editing=!!existing, o=existing||request||{};
@@ -265,6 +291,8 @@ function itemTable(o, removable=false) {
   return `<div class="grid-scroll wide"><table class="data-grid small-grid"><thead><tr><th>Kode</th><th>Deskripsi</th><th>Jml</th><th>Harga</th><th>Catatan</th><th>Subtotal</th>${removable?'<th>Aksi</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${removable?7:6}">Belum ada barang/jasa.</td></tr>`}</tbody><tfoot><tr><th colspan="5">Total</th><td>${d.money(active.reduce((n,l)=>n+l.qty*l.price,0))}</td>${removable?'<td></td>':''}</tr></tfoot></table></div>`;
 }
 function lines(o) {
+  // A failed save restores db from a copy, so always work on the order as it is in db now.
+  o=db.orders.find(x=>x.id===o.id)||o;
   modal(`Item & Service · ${o.id}`,itemTable(o,true)+select('code','Pilih Item',options(db.items.map(i=>[i.code,`${i.description} · ${d.money(i.price)}`])))+
     input('qty','Jumlah','1',{type:'number',attrs:'min="1" step="1"',required:true})+input('note','Catatan','',{wide:true})+
     '<p class="wide" id="line-hint">Pilih item untuk melihat subtotal.</p>',v=>{
@@ -354,7 +382,7 @@ app.addEventListener('click', e=>{
     case 'verify':verify(r);break;
     case 'to-eng':route(r,'Engineering');break;
     case 'to-cs':route(r,'CS');break;
-    case 'create-wo':orderForm(null,r);break;
+    case 'create-wo':openCreateWO(r);break;
     case 'wo-edit':orderForm(r);break;
     case 'wo-view':woView(r);break;
     case 'assign':assign(r);break;
