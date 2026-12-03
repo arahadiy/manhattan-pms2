@@ -49,11 +49,15 @@ export function addDays(value, days) {
 const validTime = (part) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(part);
 function stamp(date, time) { return Date.parse(`${dateKey(date)}T${time}:00+07:00`); }
 export function duration(order, now = new Date()) {
-  const start = stamp(order.date,order.time || '00:00');
-  const end = order.closing ? stamp(order.closing.closeDate,order.closing.closeTime) : Number(now);
-  const hours = Math.max(0, Math.floor((end - start) / 3600000));
+  const closure = order.closing;
+  const start = stamp(closure?.startDate || order.date, closure?.startTime || order.time || '00:00');
+  const end = closure ? stamp(closure.closeDate,closure.closeTime) : Number(now);
+  const minutes = Math.max(0, Math.floor((end - start) / 60000));
+  const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  return {text: `${days} Hari ${hours % 24} Jam`, month: days >= 30 ? 'lebih 1 bln' : 'kurang 1 bln'};
+  const parts = [days && days+' Hari', hours % 24 && hours % 24+' Jam', minutes % 60 && minutes % 60+' Menit'];
+  const text=closure ? parts.filter(Boolean).join(' ') || '0 Menit' : days+' Hari '+hours%24+' Jam';
+  return {text, month: days >= 30 ? 'lebih 1 bln' : 'kurang 1 bln'};
 }
 
 const requireThat = (test,message) => { if (!test) throw new Error(message); };
@@ -198,27 +202,65 @@ export function assignStaff(db,id,names) {
   order.staff = unique;
   return order;
 }
+export function assignDepartment(db,id,dept) {
+  const order = activeWO(db,id);
+  requireThat(departments.includes(dept),'Pilih departemen yang terdaftar.');
+  const request = order.requestId ? findById(db.requests,order.requestId) : null;
+  if(order.dept!==dept) order.staff=[];
+  order.dept=dept;
+  if(request) request.dept=dept;
+  return order;
+}
+
+export const priceGroups = ['Barang / jasa', 'Cleaning', 'Paket mingguan', 'Paket bulanan'];
+export const priceBands = ['AP','B','BA','CE','DS'];
+export const priceBandLabels = {AP:'A/P', B:'B', BA:"B′/Ba", CE:'C/E', DS:'D/S'};
+export const isPackage = item => item?.group === 'Paket mingguan' || item?.group === 'Paket bulanan';
+
+export function itemRate(item, unit) {
+  if (!item?.ratesByType) return item?.price;
+  const type = unit?.type || '';
+  const band = /^[AP]/.test(type) ? 'AP' : /^Ba|^B.*'$/.test(type) ? 'BA'
+    : /^B/.test(type) ? 'B' : /^[CE]/.test(type) ? 'CE' : /^[DS]/.test(type) ? 'DS' : '';
+  return item.ratesByType[band];
+}
 
 export function saveItem(db,input,previousCode) {
   const code = need(input.code,'Kode barang/jasa').toUpperCase();
   const description = need(input.description,'Deskripsi');
-  const price = parseMoney(input.price);
-  requireThat(Number.isSafeInteger(price) && price >= 0, 'Harga harus bilangan Rupiah bulat dan tidak negatif.');
-  const previous = previousCode ? db.items.find((x)=>x.code === previousCode) : null;
+  const group = input.group || priceGroups[0];
+  requireThat(priceGroups.includes(group), 'Pilih kelompok katalog yang tersedia.');
+  const quantityUnit = need(input.quantityUnit ?? 'kali','Satuan');
+  const quota = isPackage({group}) ? Number(input.quota) : null;
+  requireThat(quota===null || (Number.isInteger(quota) && quota>0 && quota<=31),'Kuota paket harus 1–31 kali.');
+  const parseRate = (value,label) => {
+    const n = parseMoney(value);
+    requireThat(Number.isSafeInteger(n) && n>=0 && n<=9e10, label+' wajib diisi dengan Rupiah bulat.');
+    return n;
+  };
+  const ratesByType = input.byType ? Object.fromEntries(priceBands.map(band=>[
+    band,parseRate(input['rate'+band],'Tarif tipe '+priceBandLabels[band]),
+  ])) : null;
+  const price = ratesByType ? null : parseRate(input.price,'Harga satuan');
+  const previous = previousCode ? db.items.find(x=>x.code===previousCode) : null;
   requireThat(!previousCode || previous, 'Barang/jasa tidak ditemukan.');
-  requireThat(!db.items.some((x)=>x.code === code && x !== previous),'Kode barang/jasa sudah dipakai.');
-  if (previous) return Object.assign(previous,{code,description,price});
-  const line = {code,description,price};
-  db.items.unshift(line);
-  return line;
+  requireThat(!db.items.some(x=>x.code===code && x!==previous),'Kode barang/jasa sudah dipakai.');
+  const item = {code,description,price,ratesByType,group,quota,quantityUnit,active:input.active!==false};
+  if (previous) return Object.assign(previous,item);
+  db.items.unshift(item);
+  return item;
 }
+
 export function addLine(db,id,{code,qty,note}) {
   const order = activeWO(db,id);
-  const item = db.items.find((x)=>x.code === code);
-  requireThat(item,'Pilih barang atau jasa dari Item Master File.');
+  const item = db.items.find(x=>x.code===code && x.active!==false && !isPackage(x));
+  requireThat(item,'Pilih barang atau jasa aktif dari Item Master File.');
+  const price = itemRate(item,findUnit(db,order.lot));
+  requireThat(Number.isSafeInteger(price),'Tarif untuk tipe unit ini belum tersedia.');
   const n = Number(qty);
-  requireThat(Number.isSafeInteger(n) && n > 0 && Number.isSafeInteger(n * item.price), 'Jumlah harus bilangan bulat positif dengan total yang sah.');
-  const line = { ...item,id:nextId(order.lines,'L',1),qty:n,note:clean(note),removed:false };
+  requireThat(Number.isFinite(n) && n>0 && n<=1000 && (item.quantityUnit==='kg' ? Math.abs(n*100-Math.round(n*100))<1e-8 : Number.isInteger(n)), 'Jumlah tidak valid untuk satuan katalog.');
+  const {description,quantityUnit}=item;
+  const line = {code,description,quantityUnit,price,total:Math.round(n*price),id:nextId(order.lines,'L',1),qty:n,note:clean(note),removed:false};
   order.lines.push(line);
   return line;
 }
@@ -250,7 +292,8 @@ export function closeWO(db,id,input) {
   requireThat(stamp(closeDate,closeTime) >= stamp(startDate,startTime), 'Waktu tutup tidak boleh sebelum waktu mulai.');
   const closing = {
     startDate,startTime,closeDate,closeTime,by:need(input.by,'Petugas penutupan'),
-    action:need(input.action,'Tindakan'),photo:input.photo || null,
+    action:need(input.action,'Tindakan'),photo:input.photo || null,beforePhoto:input.beforePhoto || null,
+    signedAt:input.signed ? new Date().toISOString() : null,
   };
   const request = order.requestId ? findById(db.requests,order.requestId) : null;
   Object.assign(order,{status:'Selesai',closing});

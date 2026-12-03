@@ -368,3 +368,20 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
 .home-search { display:grid; gap:4px; margin-top:10px; max-width:480px; color:var(--muted); }
 #home-results { display:flex; flex-wrap:wrap; gap:6px; }
 .batch-choices { max-height:50vh; overflow:auto; }
+
+.rates-scroll { max-height: min(52vh, 38rem); }
+.rates-scroll thead { position: sticky; top: 0; z-index: 1; }
+.profile-card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .65rem;
+  padding: .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.form-grid .field[hidden] { display: none; }
+.print-photos { display: flex; flex-wrap: wrap; gap: 1rem; }
+.print-photos figure { margin: 0; break-inside: avoid; }
+.print-photos img { display: block; max-width: 280px; max-height: 220px; object-fit: contain; }
+
+.row-cell-button { font-size: inherit; padding: .2rem .45rem; }

@@ -1,11 +1,11 @@
-import { dateJakarta, dateKey, parseMoney } from './domain.mjs';
+import { dateJakarta, dateKey, parseMoney, saveItem, itemRate, isPackage } from './domain.mjs';
 
 export const unitStates = ['Belum siap', 'Standard ready', 'Furnished ready', 'Show unit', 'Jaminan sewa'];
 export const peopleTypes = ['Pemilik', 'Penyewa', 'Penghuni'];
 export const handoverChecks = ['PPJB', 'BAST', 'Kunci', 'Kartu akses', 'House Rule'];
 const areas = { A:221.21, C1:109.76, C2:115.15, C3:105.05, C4:105.26, D1:76.94, D2:62.38,
   D3:79.97, S1:66.73, S2:66.73, E1:102.09, E2:102.09, P1:230, P2:230 };
-const fields = ['units','people','ownership','handover','meters','invoices','charges','credits','payments','rates','audit'];
+const fields = ['units','people','ownership','handover','meters','invoices','charges','credits','payments','rates','audit','contracts','lotTypes'];
 export const currentPeriod = () => dateKey(dateJakarta()).slice(0,7);
 export const dateLabel = (iso) => iso ? iso.split('-').reverse().join('/') : '';
 const text = (v) => String(v ?? '').trim();
@@ -32,13 +32,24 @@ export function inventory() {
   const floors = Array.from({length:32},(_,i)=>i+7).filter(f=>f!==13&&f!==14);
   return ['Queen','Prince'].flatMap(tower=>floors.flatMap(floor=>formation(floor).map(type=>{
     const area = areas[type] ?? (type.startsWith('Ba') ? 127.26 : type.endsWith("'") ? 158.85 : floor < 16 ? 137.38 : 140);
-    return { lot:tower[0]+floor+type,tower,floor,type,area,name:'',str:false,status:'Belum siap' };
+    return { lot:tower[0]+floor+type,tower,floor,type,area,lotType:type+'|'+area,name:'',str:false,status:'Belum siap' };
   })));
 }
 export function upgrade(db) {
   for (const k of fields) db[k] ??= [];
-  const lots = new Set(db.units.map(u=>normalizeCode(u.lot)));
-  for (const unit of inventory()) if (!lots.has(normalizeCode(unit.lot))) db.units.push(unit);
+  const lots = new Map(db.units.map(u=>[normalizeCode(u.lot),u]));
+  for (const unit of inventory()) {
+    const existing=lots.get(normalizeCode(unit.lot));
+    if(existing) existing.lotType??=unit.lotType;
+    else db.units.push(unit);
+  }
+  for (const sample of [
+    {code:'HK-GREASE',description:'Pencucian greasetrap (demo)',group:'Cleaning',price:20000},
+    {code:'HK-MINGGU',description:'Cleaning Mingguan (demo)',group:'Paket mingguan',quota:2,price:150000},
+    {code:'HK-BULAN',description:'Cleaning Bulanan (demo)',group:'Paket bulanan',quota:8,price:550000},
+  ]) {
+    if (!db.items.some(item=>item.code===sample.code)) saveItem(db,sample);
+  }
   return db;
 }
 export function unitSearch(unit, query) {
@@ -79,20 +90,83 @@ function id(rows,prefix) {
   const max = rows.reduce((n,row)=>Math.max(n, Number(String(row.id).split('-').at(-1))||0),0);
   return prefix+'-'+String(max+1).padStart(4,'0');
 }
+function areaValue(input,label,optional=false) {
+  const raw=text(input).replace(',','.');
+  if(!raw&&optional) return null;
+  if(!/^\d{1,4}(?:\.\d{1,2})?$/.test(raw)||Number(raw)<=0) throw Error(label+' harus angka positif dengan maksimal dua desimal.');
+  return Number(raw);
+}
+const typeKey=u=>u.lotType || u.type+'|'+u.area;
+export function lotTypeRows(db) {
+  const rows=new Map();
+  for (const unit of db.units.filter(u=>u.type)) {
+    const id=typeKey(unit);
+    const row=rows.get(id)||{id,type:unit.type,area:Number(id.split('|').at(-1)),gross:null,ipl:17500,sf:0,count:0};
+    row.count++;
+    rows.set(id,row);
+  }
+  for (const entry of db.lotTypes) rows.set(entry.id,{count:0,...rows.get(entry.id),...entry});
+  return [...rows.values()];
+}
+export function saveLotType(db,input,actor) {
+  const type=need(input.type,'Kode tipe').toUpperCase();
+  const area=areaValue(input.area,'Luas net');
+  const gross=areaValue(input.gross,'Luas gross',true);
+  if (gross!==null&&gross<area) throw Error('Luas gross harus setidaknya sama dengan luas net.');
+  const id=input.id||type+'|'+area;
+  const existing=lotTypeRows(db).find(row=>row.id===id);
+  if (!input.id&&existing) throw Error('Tipe dengan luas tersebut sudah terdaftar.');
+  const details={id,type,area,gross,ipl:amount(input.ipl,'Tarif IPL'),sf:amount(input.sf,'Tarif SF')};
+  if(existing?.count&&existing.type.toUpperCase()!==type) throw Error('Kode tipe yang sudah digunakan tidak dapat diganti.');
+  if(existing?.count&&existing.area!==area) throw Error('Luas unit yang sudah terdaftar diubah dari Lot Master File.');
+  const entry=db.lotTypes.find(x=>x.id===id);
+  if(entry) Object.assign(entry,details); else db.lotTypes.push(details);
+  writeAudit(db,'tipe unit',id,actor);
+}
+export function removeLotType(db,id,actor) {
+  if(db.units.some(u=>typeKey(u)===id)) throw Error('Tipe ini masih dipakai oleh unit.');
+  const index=db.lotTypes.findIndex(r=>r.id===id);
+  if(index<0) throw Error('Tipe unit tidak ditemukan.');
+  db.lotTypes.splice(index,1);
+  writeAudit(db,'hapus tipe unit',id,actor);
+}
 export function saveUnit(db, input, actor) {
   const u=lotOf(db,input.lot);
   const name=text(input.owner);
   if (name.length>120) throw Error('Nama pemilik maksimal 120 karakter.');
   const status=text(input.status)||u.status||unitStates[0];
   if (!unitStates.includes(status)) throw Error('Status unit tidak valid.');
-  const legal=text(input.legal);
+  const legal=text(input.legal??u.legal);
   if (legal&&!['PPJB','AJB','Sertifikat'].includes(legal)) throw Error('Status dokumen tidak valid.');
-  const guaranteeStart=status==='Jaminan sewa'?date(input.guaranteeStart,'Awal jaminan'):'';
-  const guaranteeEnd=status==='Jaminan sewa'?date(input.guaranteeEnd,'Akhir jaminan'):'';
+  const guaranteeStart=status==='Jaminan sewa'?date(input.guaranteeStart??u.guaranteeStart,'Awal jaminan'):'';
+  const guaranteeEnd=status==='Jaminan sewa'?date(input.guaranteeEnd??u.guaranteeEnd,'Akhir jaminan'):'';
   if (guaranteeEnd<guaranteeStart) throw Error('Akhir jaminan harus setelah tanggal mulai.');
-  if (u.name&&u.name!==name) db.ownership.unshift({id:id(db.ownership,'OWN'),lot:u.lot,name:u.name,end:dateKey(dateJakarta())});
-  Object.assign(u,{name,status,legal,guaranteeStart,guaranteeEnd});
+  const cluster=Object.hasOwn(input,'cluster')?text(input.cluster).slice(0,80):u.cluster;
+  const nop=Object.hasOwn(input,'nop')?text(input.nop).slice(0,80):u.nop;
+  const area=Object.hasOwn(input,'area')?areaValue(input.area,'Luas net',!u.tower):u.area;
+  const gross=Object.hasOwn(input,'gross')?areaValue(input.gross,'Luas gross',true):u.gross;
+  if(gross!=null&&area!=null&&gross<area) throw Error('Luas gross harus setidaknya sama dengan luas net.');
+  if (u.name&&u.name!==name) {
+    const endedAt=dateKey(dateJakarta());
+    db.ownership.unshift({id:id(db.ownership,'OWN'),lot:u.lot,name:u.name,end:endedAt,reason:text(input.reason)||'Perubahan pemilik',actor});
+    for (const p of db.people.filter(p=>p.lot===u.lot&&p.kind==='Pemilik'&&!p.inactive&&p.name===u.name)) {
+      Object.assign(p,{inactive:true,endedAt,endReason:text(input.reason)||'Perubahan pemilik',endedBy:actor});
+    }
+  }
+  Object.assign(u,{name,status,legal,guaranteeStart,guaranteeEnd,area,gross,cluster,nop});
   writeAudit(db,'unit',u.lot,actor);
+}
+export function leaseEnd(start,months) {
+  const key=date(start,'Tanggal mulai');
+  const n=Number(months);
+  if(!Number.isInteger(n)||n<1||n>120) throw Error('Masa sewa harus 1–120 bulan.');
+  const [y,m,day]=key.split('-').map(Number);
+  const last=new Date(Date.UTC(y,m-1+n+1,0)).getUTCDate();
+  return new Date(Date.UTC(y,m-1+n,Math.min(last,day))).toISOString().slice(0,10);
+}
+const profileKeys=['email','phone','address','mailingAddress','accessCard','intercom','telkom','citizenId','sex','religion'];
+function profile(input,previous={}) {
+  return Object.fromEntries(profileKeys.map(key=>[key,text(input[key]??previous[key]).slice(0,200)]));
 }
 export function savePerson(db,input,actor) {
   const unit=lotOf(db,input.lot);
@@ -105,23 +179,48 @@ export function savePerson(db,input,actor) {
   const former=db.people.find(p=>p.id===input.id);
   if (input.id&&!former) throw Error('Data penghuni tidak ditemukan.');
   if (former?.inactive) throw Error('Penghuni nonaktif tersimpan di riwayat.');
+  if(former&&(former.lot!==unit.lot||former.kind!==kind)) throw Error('Unit dan peran penghuni tetap. Catat keluar dahulu untuk pindah.');
   if(kind==='Penyewa'&&db.people.some(p=>p.id!==input.id&&p.lot===unit.lot&&p.kind==='Penyewa'&&p.start<=end&&(p.endedAt||p.end)>=start)){
     throw Error('Periode penyewa bertumpang tindih pada unit ini.');
   }
-  const household=text(input.household).split('\n').map(s=>s.trim()).filter(Boolean);
+  const household=Object.hasOwn(input,'household')?text(input.household).split('\n').map(s=>s.trim()).filter(Boolean):former?.household||[];
   if(household.length>15||household.some(s=>s.length>120)) throw Error('Maksimal 15 anggota keluarga.');
-  const person={id:former?.id||id(db.people,'RES'),lot:unit.lot,kind,name,start,end,household,inactive:false};
-  if (former) Object.assign(former,person); else db.people.unshift(person);
+  if(kind==='Pemilik'&&db.people.some(p=>p.id!==input.id&&p.lot===unit.lot&&p.kind==='Pemilik'&&!p.inactive&&p.name===name)) {
+    throw Error('Pemilik sudah tercatat. Pilih Ubah Profil.');
+  }
+  const dob=date(input.dob??former?.dob,'Tanggal lahir',true);
   if(kind==='Pemilik'&&unit.name!==name) saveUnit(db,{...unit,owner:name},actor);
+  const person={id:former?.id||id(db.people,'RES'),lot:unit.lot,kind,name,start,end,household,dob,
+    ...profile(input,former),members:former?.members||[],inactive:false,endedAt:'',endReason:'',endedBy:''};
+  if (former) Object.assign(former,person); else db.people.unshift(person);
   writeAudit(db,'penghuni',person.id,actor);
   return person;
 }
-export function endPerson(db, identifier, day, actor) {
+export function addMember(db,identifier,input,actor) {
+  const p=db.people.find(row=>row.id===identifier&&!row.inactive);
+  if(!p) throw Error('Pilih penghuni aktif.');
+  const name=need(input.name,'Nama anggota');
+  const members=p.members||[];
+  if(members.length+(p.household?.length||0)>=15||members.some(m=>m.name.toLowerCase()===name.toLowerCase())||
+    p.household?.some(n=>n.toLowerCase()===name.toLowerCase())) throw Error('Anggota sudah tercatat atau keluarga sudah mencapai batas 15 orang.');
+  p.members=[...members,{name,relation:need(input.relation,'Hubungan keluarga'),dob:date(input.dob,'Tanggal lahir',true),...profile(input)}];
+  writeAudit(db,'anggota keluarga',identifier,actor);
+}
+export function endPerson(db, identifier, day, actor, reason='Akhir masa tinggal') {
   const p=db.people.find(row=>row.id===identifier&&!row.inactive);
   if(!p) throw Error('Pilih penghuni aktif.');
   const endedAt=date(day,'Tanggal keluar');
-  if(endedAt<p.start || (p.end&&endedAt>p.end)) throw Error('Tanggal keluar di luar masa tinggal.');
-  Object.assign(p,{inactive:true,endedAt});
+  if(endedAt<p.start || (p.end&&endedAt>p.end)||endedAt>dateKey(dateJakarta())) throw Error('Tanggal keluar di luar masa tinggal atau belum terjadi.');
+  const endReason=need(reason,'Alasan keluar');
+  if(p.kind==='Pemilik') {
+    const u=lotOf(db,p.lot);
+    if(u.name===p.name) {
+      saveUnit(db,{...u,owner:'',reason:endReason},actor);
+      const history=db.ownership.find(r=>r.lot===p.lot&&r.name===p.name);
+      if(history) history.end=endedAt;
+    }
+  }
+  Object.assign(p,{inactive:true,endedAt,endReason,endedBy:actor});
   writeAudit(db,'keluar',p.id,actor);
 }
 export function activePerson(p, at=dateKey(dateJakarta())) {
@@ -142,7 +241,19 @@ export function saveHandover(db,input,actor) {
     const checks=handoverChecks.filter(x=>input.checks?.includes(x));
     if (input.complete) {
       if(!u.name||checks.length!==handoverChecks.length) throw Error('Lengkapi nama pemilik dan checklist terlebih dahulu.');
-      h.complete=date(input.completed,'Tanggal STR');
+      const completed=date(input.completed,'Tanggal STR');
+      const number=(value,label)=>{
+        const raw=text(value)||'0';
+        if(!/^\d{1,3}$/.test(raw)) throw Error(label+' harus bilangan bulat 0–999.');
+        return Number(raw);
+      };
+      const paidDate=date(input.paidDate,'Tanggal bayar IPL/SF',true);
+      if(input.paidPeriod) monthBounds(input.paidPeriod);
+      h.details={officer:need(actor,'Petugas STR'),paidDate,paidPeriod:input.paidPeriod||'',
+        advanceMonths:number(input.advanceMonths,'Periode dibayar'),nextMonths:number(input.nextMonths,'Bulan berikutnya'),
+        keys:number(input.keys,'Kunci'),cards:number(input.cards,'Kartu akses'),
+        accessCard:text(input.accessCard).slice(0,80),intercom:text(input.intercom).slice(0,80),telkom:text(input.telkom).slice(0,80)};
+      h.complete=completed;
       u.str=true;
       u.strDate=h.complete;
     }
@@ -159,16 +270,52 @@ export function monthBounds(period) {
   return {start:period+'-01',end:period+'-'+d,days:d,due:next};
 }
 export function saveRates(db,input,actor) {
-  const u=lotOf(db,input.lot);
+  const lot=input.lot==='*'?'*':lotOf(db,input.lot).lot;
   monthBounds(input.period);
-  const key=u.lot+'|'+input.period;
-  const row={id:key,lot:u.lot,period:input.period,ipl:amount(input.ipl,'Tarif IPL'),sf:amount(input.sf,'Tarif SF')};
-  const hit=db.rates.findIndex(x=>x.id===key);
-  if (hit>=0) db.rates[hit]=row; else db.rates.push(row);
-  writeAudit(db,'tarif',key,actor);
+  const row={id:lot+'|'+input.period,lot,period:input.period};
+  for(const kind of ['ipl','sf']) {
+    if(text(input[kind])) row[kind]=amount(input[kind],'Tarif '+kind.toUpperCase());
+  }
+  if(!Object.hasOwn(row,'ipl')&&!Object.hasOwn(row,'sf')) throw Error('Isi setidaknya satu tarif.');
+  const before=db.rates.find(x=>x.id===row.id);
+  const latest={...before,...row};
+  for (const kind of ['ipl','sf']) {
+    if(Object.hasOwn(row,kind)) latest[kind+'Updated']=db.rates.reduce((n,r)=>Math.max(n,r[kind+'Updated']||0),0)+1;
+  }
+  if(before) Object.assign(before,latest); else db.rates.push(latest);
+  writeAudit(db,'tarif',row.id,actor);
 }
 export function rateFor(db,lot,period) {
-  return db.rates.filter(r=>r.lot===lot&&r.period<=period).sort((a,b)=>b.period.localeCompare(a.period))[0]||{ipl:17500,sf:0};
+  const unit=db.units.find(u=>u.lot===lot);
+  const type=unit&&db.lotTypes.find(t=>t.id===typeKey(unit));
+  const eligible=db.rates.filter(r=>r.period<=period&&(r.lot===lot||r.lot==='*'&&unit?.tower));
+  const get=kind=>eligible.filter(r=>r[kind]!=null)
+    .sort((a,b)=>b.period.localeCompare(a.period)||(b[kind+'Updated']||0)-(a[kind+'Updated']||0))[0]?.[kind]??type?.[kind];
+  return {ipl:get('ipl')??17500,sf:get('sf')??0};
+}
+export const contractPackages = db => db.items.filter(i=>isPackage(i)&&i.active!==false);
+export function saveContract(db,input,actor) {
+  const unit=lotOf(db,input.lot);
+  const pkg=contractPackages(db).find(x=>x.code===input.code);
+  if(!pkg) throw Error('Pilih paket aktif dari Master Data.');
+  const start=date(input.start,'Mulai kontrak'), end=date(input.end,'Akhir kontrak');
+  if(start>end||db.contracts.some(x=>x.lot===unit.lot&&x.start<=end&&x.end>=start)) {
+    throw Error('Tanggal kontrak tidak valid atau bertumpang tindih.');
+  }
+  const rate=itemRate(pkg,unit);
+  if(!Number.isSafeInteger(rate)) throw Error('Tarif paket untuk tipe unit ini belum tersedia.');
+  const row={id:id(db.contracts,'HK'),lot:unit.lot,code:pkg.code,packageName:pkg.description,
+    group:pkg.group,quota:pkg.quota,rate,start,end,actor};
+  db.contracts.push(row);
+  writeAudit(db,'kontrak kebersihan',row.id,actor);
+}
+export function endContract(db,identifier,input,actor) {
+  const row=db.contracts.find(x=>x.id===identifier&&!x.endedBy);
+  const end=date(input.end,'Akhir kontrak');
+  const reason=need(input.reason,'Alasan');
+  if(!row||end<row.start||end>=row.end) throw Error('Pilih tanggal yang lebih awal dalam masa kontrak.');
+  Object.assign(row,{originalEnd:row.end,end,endedBy:actor,reason});
+  writeAudit(db,'akhiri kontrak',identifier,actor);
 }
 export function saveBreak(db,input,actor) {
   const u=lotOf(db,input.lot);
@@ -222,11 +369,17 @@ export function addCharge(db,input,actor) {
   const u=lotOf(db,input.lot);
   monthBounds(input.period);
   if(db.invoices.some(r=>r.lot===u.lot&&r.period===input.period&&r.kind==='OT')) throw Error('Tagihan layanan periode ini sudah terbit.');
-  const item=db.items.find(x=>same(x.code,input.code));
-  if(!item) throw Error('Pilih barang atau jasa dari katalog.');
-  const reference=need(input.reference,'Referensi'), qty=amount(input.qty,'Jumlah',1);
-  if (qty>1000||db.charges.some(x=>x.lot===u.lot&&x.period===input.period&&x.code===item.code&&x.reference===reference)) throw Error('Jumlah atau referensi layanan tidak valid.');
-  db.charges.push({id:id(db.charges,'OT'),lot:u.lot,period:input.period,code:item.code,label:item.description,qty,rate:item.price,reference});
+  const item=db.items.find(x=>same(x.code,input.code)&&x.active!==false&&!isPackage(x));
+  if(!item) throw Error('Pilih barang atau jasa aktif dari katalog.');
+  const rate=itemRate(item,u);
+  if(!Number.isSafeInteger(rate)) throw Error('Tarif untuk tipe unit ini belum tersedia.');
+  const raw=text(input.qty).replace(',','.');
+  const qty=Number(raw), reference=need(input.reference,'Referensi');
+  const validQty=(item.quantityUnit==='kg'?/^\d+(?:\.\d{1,2})?$/:/^\d+$/).test(raw)&&qty>0&&qty<=1000;
+  if (!validQty||db.charges.some(x=>x.lot===u.lot&&x.period===input.period&&x.code===item.code&&x.reference===reference)) throw Error('Jumlah atau referensi layanan tidak valid.');
+  const total=Math.round(qty*rate);
+  db.charges.push({id:id(db.charges,'OT'),lot:u.lot,period:input.period,code:item.code,label:item.description,
+    quantityUnit:item.quantityUnit||'kali',qty,rate,total,reference});
   writeAudit(db,'layanan',u.lot,actor);
 }
 function prorated(unit,period,rate) {
@@ -261,7 +414,7 @@ export function billingPreview(db,lot,period) {
   const electricity=mainReady?Math.round((m.e1-m.e0)*1870/100):0;
   const water=mainReady?Math.round((m.w1-m.w0)*7150/100):0;
   const extras=servicesReady?charges:[];
-  const total=IPL+SF+electricity+water-credit+extras.reduce((n,x)=>n+x.qty*x.rate,0);
+  const total=IPL+SF+electricity+water-credit+extras.reduce((n,x)=>n+(x.total??x.qty*x.rate),0);
   return {lot:u.lot,period,recipient:mainReady?recipient:u.name,owner:u.name,IPL,SF,credit,electricity,water,
     charges:extras,total,paid:0,due:b.due,state:'Siap',creditRows:creditRows.map(x=>x.id),mainReady,servicesReady};
 }
@@ -289,7 +442,7 @@ export function issueMonth(db,period,lots,actor) {
       issue('MC',{...common,recipient,IPL,SF,credit,electricity,water,charges:[],total:IPL+SF+electricity+water-credit});
     }
     if(row.servicesReady) issue('OT',{...common,recipient:row.owner,IPL:0,SF:0,credit:0,electricity:0,water:0,charges:row.charges,
-      total:row.charges.reduce((n,x)=>n+x.qty*x.rate,0)});
+      total:row.charges.reduce((n,x)=>n+(x.total??x.qty*x.rate),0)});
   }
   return saved;
 }

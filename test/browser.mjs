@@ -36,7 +36,7 @@ try {
   const clickSave=()=>modal.locator('[type=submit]').click();
   const saved=async()=>{await modal.waitFor({state:'hidden'});};
   const go =async (name,id)=>{
-    const target=page.locator('.dropdown [data-screen="'+id+'"]');
+    const target=page.locator('.dropdown [data-screen="'+id+'"]:visible');
     await page.getByRole('button',{name,exact:false}).first().hover();
     await target.click();
   };
@@ -51,6 +51,8 @@ try {
 
   await act('login-cs');
   await checkVisible(page.getByText('Unit Sudah STR',{exact:true}));
+  await act('logout');
+  await act('login-master');
   await customer('items');
   await act('item-edit');
   await checkVisible(page.getByText('Pilih baris terlebih dahulu!'));
@@ -65,6 +67,8 @@ try {
   await fld('description').fill('Jasa simulasi revisi');
   await clickSave();await saved();
 
+  await act('logout');
+  await act('login-cs');
   await customer('open');
   const unverified=page.locator('tbody tr[data-id]').filter({hasText:'Keran wastafel'}).first();
   await unverified.locator('button[data-action=to-eng]').click();
@@ -128,6 +132,8 @@ try {
   await fld('closeDate').fill(dateJakarta());
   await fld('closeTime').fill('23:59');
   await fld('action').fill('Selesai diperiksa.');
+  await fld('signed').check();
+  await fld('beforePhoto').setInputFiles({name:'sebelum.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
   await fld('photo').setInputFiles({name:'uji.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
   await clickSave();await saved();
   await customer('done');
