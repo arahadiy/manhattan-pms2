@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPractice,practiceGuide} from '../practice.mjs';
-import {billingPreview} from '../operations.mjs';
+import {billingPreview,saveMeter} from '../operations.mjs';
 
 test('seeds vary but always include the department scenarios and critical meter cases',()=>{
   for(const when of ['2026-12-01','2026-12-31','2026-01-01','2026-02-28']){
@@ -14,6 +14,10 @@ test('seeds vary but always include the department scenarios and critical meter 
       assert.equal(db.units.length,308);
       assert.equal(db.units.filter(u=>u.name).length,20);
       assert.equal(billingPreview(db,c.flagged,period).state,'Tinjau SPV');
+      const meter=db.meters.find(r=>r.lot===c.flagged&&r.period===period);
+      saveMeter(db,{lot:meter.lot,period,date:meter.date,edit:meter.id,
+        e0:meter.e0/100,e1:c.correctedElectric,w0:meter.w0/100,w1:meter.w1/100},'QA SPV');
+      assert.equal(billingPreview(db,c.flagged,period).state,'Siap');
       assert.equal(billingPreview(db,c.missing,period).state,'Meter belum ada');
       assert.equal(billingPreview(db,c.ready,period).state,'Siap');
       assert.match(billingPreview(db,c.rented,period).recipient,/^Latihan/);

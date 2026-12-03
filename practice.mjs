@@ -75,7 +75,8 @@ export function createPractice(seed,now=new Date()) {
   }
   for(const [i,unit] of picked.entries()){
     const e0=900+random(7000),w0=80+random(950);
-    const priorE=110+random(280),priorW=5+random(11);
+    const priorE=i===3?230+random(110):110+random(280);
+    const priorW=5+random(11);
     const previous=i===2||i===3||i===13?beforeMonth:agedMonth;
     o.saveMeter(db,{lot:unit.lot,period:previous,date:previous+'-19',e0,w0,e1:e0+priorE,w1:w0+priorW},actor);
     if(i!==2&&i!==14&&i!==18){
