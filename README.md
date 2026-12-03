@@ -1,6 +1,6 @@
 # Manhattan PMS v2
 
-Demo lokal alur layanan penghuni untuk Manhattan Condominium Medan, dibuat terpisah dari Manhattan PMS yang berjalan. Draf ini mencakup tahap 1–2, dari penerimaan laporan hingga penutupan dan pelaporan Work Order (WO).
+**PMS2 adalah demo Tenant Request, Work Order, tenancy, serah terima, meter dan penagihan bulanan Manhattan. Gunakan data fiktif.**
 
 ## Coba demo
 
@@ -10,7 +10,7 @@ Jalankan dengan Node.js 22 atau lebih baru. Tidak perlu paket tambahan, akun, at
 npm start
 ```
 
-Buka **http://127.0.0.1:4173/** dan pilih **CS** atau **Engineering**. Untuk mengganti peran, keluar lalu pilih profil demo lain. Server hanya mendengarkan di komputer lokal. Gunakan `PORT=4180 npm start` jika port bawaan sedang dipakai.
+Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, atau **Finance**. Untuk mengganti peran, keluar lalu pilih profil demo lain. Server hanya mendengarkan di komputer lokal. Gunakan `PORT=4180 npm start` jika port bawaan sedang dipakai.
 
 ### Alur uji utama
 
@@ -21,17 +21,27 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS** atau **Engineering**. Untuk men
 5. Periksa **Tenant Request Selesai**, **Work Order Close** (filter tahun), dan **Work Order Report** (filter rentang tanggal WO). Kembali ke **Home** untuk memeriksa penghitung status.
 6. Untuk mencoba di layar ponsel tanpa memublikasikan demo, gunakan tampilan perangkat seluler di alat pengembang browser. Geser tabel secara horizontal untuk kolom di luar layar.
 
+## Tenancy, serah terima, dan Finance
+
+- **Tenancy Management.** Gunakan Lot Master untuk mencari 308 kode unit Queen/Prince, mengisi pemilik demo, dan mencatat penghuni atau penyewa. Cari misalnya `Q 7A`, `Q-7A`, atau nomor lantai. Empat kode unit lama tetap tersedia untuk catatan demo yang sudah ada.
+- **Serah Terima.** Pilih unit untuk mencatat hingga tiga undangan. Lengkapi checklist dan nama pemilik sebelum menyelesaikan STR.
+- **Engineering.** Pilih Pembacaan Meter, masukkan periode, meter awal/akhir, dan foto demo jika tersedia. Gunakan Koreksi untuk periode yang sudah dicatat. Periksa penanda pemakaian sebelum Finance menerbitkan tagihan.
+- **Finance.** Pilih periode Penagihan Bulanan, tinjau unit siap, terbitkan, lalu catat pembayaran melalui Debtor Account. Tagihan MC mengikuti penyewa yang berlaku untuk periode itu, IPL break dan kredit IPL. Invoice OT menagih pemilik berdasarkan katalog layanan. Bukti pembayaran dan data bank asli tidak digunakan dalam demo.
+- **CSV.** Mulai dari Template CSV di Item Master, Lot Master, Active Tenant, atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
+- **Sinkronisasi.** Pilih Sinkronisasi untuk membuat ruang demo atau memasukkan kode yang sudah dibagikan. Peserta yang memegang kode dapat mengakses data ruang tersebut. Versi perubahan mencegah perangkat menimpa perubahan satu sama lain. Di server lokal ruang hanya bertahan selama proses server berjalan. Hosting menggunakan penyimpanan terpisah milik PMS2.
+
 ## Pengujian
 
 ```sh
 npm test
 npm run test:e2e
+node test/operations-browser.mjs
 ```
 
 Tes browser memerlukan Playwright dan Chromium yang tersedia pada lingkungan pengujian; keduanya tidak diperlukan untuk menjalankan aplikasi.
 
 ## Batas demo
 
-- Seluruh data awal fiktif. Jangan memasukkan data penghuni atau mengunggah dokumen asli. Data dan lampiran demo bersifat lokal di browser, tidak tersinkron antar perangkat, dan bukan cadangan operasional.
-- Profil CS dan Engineering hanya mengubah pengalaman demo, bukan autentikasi atau pembatasan akses. Tidak ada sandi, integrasi ICMAP, server data, atau pengiriman balasan ke luar aplikasi.
-- Belum ada modul **Tenancy Management**, **Serah Terima Unit**, **Debtor Account**, atau **Account Receivable**. Lihat [rincian draf](PR-DESCRIPTION.md) untuk daftar layar.
+- Seluruh data awal fiktif. Jangan memasukkan data penghuni atau mengunggah dokumen asli. Data biasa tersimpan di browser. Ruang bersama adalah fitur opsional untuk data simulasi lintas perangkat.
+- Profil CS, Engineering, dan Finance adalah peran simulasi. Kode ruang mengontrol akses ke ruang bersama. Pemegang kode memiliki akses terhadap data simulasi.
+- Fitur keuangan memakai aturan Manhattan yang dapat diverifikasi. Data produksi, pencocokan bank, dokumen identitas asli dan otorisasi operasional berada di luar demo. Rincian PR awal tersedia di [PR-DESCRIPTION](PR-DESCRIPTION.md).

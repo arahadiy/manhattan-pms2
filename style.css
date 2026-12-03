@@ -361,3 +361,10 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
   .login-actions > button { flex-grow: 1; }
   .grid-scroll { overscroll-behavior-inline: contain; }
 }
+
+.table-tools { display:flex; flex-wrap:wrap; gap:10px; align-items:end; padding:0 14px 10px; }
+.table-tools > label { display:grid; gap:3px; min-width:min(100%,200px); color:var(--muted); }
+.table-tools .report-filter { padding:0; }
+.home-search { display:grid; gap:4px; margin-top:10px; max-width:480px; color:var(--muted); }
+#home-results { display:flex; flex-wrap:wrap; gap:6px; }
+.batch-choices { max-height:50vh; overflow:auto; }

@@ -2,6 +2,28 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+import { roomRequest } from './worker/room.mjs';
+
+const storage = new DatabaseSync(':memory:');
+storage.exec((await readFile(new URL('./migrations/0000_pms2_demo.sql', import.meta.url),'utf8')));
+const db = {
+ prepare(sql) {return {bind(...args){return {sql,args};}};},
+ async batch(statements){
+  storage.exec('BEGIN');
+  try {
+   const results=statements.map(({sql,args})=>{
+    const statement=storage.prepare(sql);
+    return sql.startsWith('SELECT')?{results:statement.all(...args)}:{meta:statement.run(...args)};
+   });
+   storage.exec('COMMIT');
+   return results;
+  } catch(error) {
+   storage.exec('ROLLBACK');
+   throw error;
+  }
+ }
+};
 
 const assetTypes = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
@@ -9,6 +31,9 @@ const assetTypes = new Map([
   ['/app.mjs', 'text/javascript; charset=utf-8'],
   ['/domain.mjs', 'text/javascript; charset=utf-8'],
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],
+  ['/operations.mjs', 'text/javascript; charset=utf-8'],
+  ['/operations-ui.mjs', 'text/javascript; charset=utf-8'],
+  ['/sync.mjs', 'text/javascript; charset=utf-8'],
 ]);
 
 const port = Number(process.env.PORT ?? 4173);
@@ -25,6 +50,27 @@ createServer(async (request, response) => {
     response.writeHead(status, { ...securityHeaders, ...headers });
     response.end(request.method === 'HEAD' ? undefined : body);
   };
+  if (request.url==='/api/demo-room'){
+    try{
+      const parts=[];
+      let length=0;
+      for await(const part of request){
+        length+=part.length;
+        if(length>11200000){send(413,{'Content-Type':'application/json'},'{"error":"Data ruang terlalu besar."}');return;}
+        parts.push(part);
+      }
+      const headers=new Headers();
+      for(const [key,value] of Object.entries(request.headers)) headers.set(key,String(value));
+      const response=await roomRequest(new Request('http://'+request.headers.host+'/api/demo-room',{
+       method:request.method,headers,...(['POST','PUT'].includes(request.method)?{body:Buffer.concat(parts)}:{})
+      }),db);
+      send(response.status,Object.fromEntries(response.headers),Buffer.from(await response.arrayBuffer()));
+    }catch(e){
+      console.error(e.name);
+      send(503,{'Content-Type':'application/json'},'{"error":"Ruang demo belum dapat dimuat."}');
+    }
+    return;
+  }
   if (!['GET', 'HEAD'].includes(request.method)) {
     send(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' }, 'Metode tidak diizinkan.');
     return;

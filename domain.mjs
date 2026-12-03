@@ -79,7 +79,8 @@ function needCategory(value) {
   return cat;
 }
 function findUnit(db, value) {
-  const unit = db.units.find((x)=> x.lot === clean(value).toUpperCase());
+  const code = value => clean(value).toUpperCase().replace(/[′‘’]/g,"'").replace(/[\s._-]/g,'');
+  const unit = db.units.find(x=>code(x.lot)===code(value));
   requireThat(unit, 'Pilih nomor unit yang terdaftar.');
   return unit;
 }

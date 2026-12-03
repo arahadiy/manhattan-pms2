@@ -176,11 +176,11 @@ try {
   await act('logout');
   await act('login-eng');
   await go('Serah Terima Unit','handover-list');
-  await checkVisible(page.getByText('Belum tersedia dalam demo ini.'));
   await checkVisible(page.getByRole('heading',{name:'List Handover Unit'}));
+  await checkVisible(page.getByRole('columnheader',{name:'Tgl STR',exact:true}));
   assert.equal(await page.getByRole('button',{name:'Tenancy Management',exact:false}).count(),0);
-  await go('Debtor','debtor');
-  await checkVisible(page.getByText('Belum tersedia dalam demo ini.'));
+  await go('Account Receivable','meters');
+  await checkVisible(page.getByRole('heading',{name:'Pembacaan Meter'}));
 
   await page.setViewportSize({width:390,height:820});
   await page.reload();

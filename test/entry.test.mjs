@@ -21,7 +21,6 @@ test('loopback entry point serves app assets and initializes both role menus', a
   assert.equal((await fetch(base+'/style.css')).status,200);
   assert.equal((await fetch(base+'/README.md')).status,404);
   assert.equal((await fetch(base,{method:'POST'})).status,405);
-  const moduleLink = s => 'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
   const get=async name => {
     const r=await fetch(base+'/'+name);
     assert.equal(r.status,200);
@@ -38,9 +37,9 @@ test('loopback entry point serves app assets and initializes both role menus', a
   globalThis.localStorage=store();
   globalThis.sessionStorage=store();
   globalThis.document={querySelector:s=>({'#app':app,'#dialog':dialog}[s]??null)};
-  const script=(await get('app.mjs')).replace('./domain.mjs',moduleLink(await get('domain.mjs'))).replace('./demo-login.mjs',moduleLink(await get('demo-login.mjs')));
+  for(const name of ['app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','sync.mjs']) await get(name);
   try {
-    await import(moduleLink(script));
+    await import('../app.mjs');
     assert.match(app.innerHTML,/Masuk sebagai Customer Service/);
     const choose = action => events.click({target:{closest:s=>s==='[data-action]'?{dataset:{action}}:null}});
     choose('login-cs');
