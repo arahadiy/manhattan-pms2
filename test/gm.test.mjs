@@ -44,7 +44,9 @@ test('rates cover both towers and independently schedule IPL and SF without chan
   o.saveRates(db,{lot:'Q7A',period:'2026-12',ipl:18000,sf:1000},actor);
   o.saveRates(db,{lot:'*',period:'2026-12',ipl:19000},actor);
   o.saveRates(db,{lot:'Q7A',period:'2026-12',sf:2000},actor);
-  assert.deepEqual(o.rateFor(db,'Q7A','2026-12'),{ipl:19000,sf:2000});
+  assert.deepEqual(o.rateFor(db,'Q7A','2026-12'),{ipl:18000,sf:2000},'the unit rate wins over the later all-unit rate');
+  o.saveRates(db,{lot:'*',period:'2027-01',ipl:20000},actor);
+  assert.deepEqual(o.rateFor(db,'Q7A','2027-01'),{ipl:20000,sf:2000},'a newer period still replaces an older unit rate');
   assert.deepEqual(o.rateFor(db,'P7A','2026-12'),{ipl:19000,sf:0});
   assert.deepEqual(o.rateFor(db,'Q7A','2026-11'),{ipl:17500,sf:0});
 });

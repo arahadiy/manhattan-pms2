@@ -32,7 +32,8 @@ try {
   await action('login-master');
   await menu('Master Data','unit-rates');
   await heading('IPL & SF per Unit');
-  assert.equal(await page.locator('tbody tr[data-id]').count(),308);
+  assert.equal(await page.locator('#table-count').innerText(),'308 data');
+  assert.equal(await page.locator('tbody tr[data-id]').count(),25);
   await page.locator('#smart-search').fill('7');
   assert.equal(await page.locator('tbody tr[data-id]').count(),12);
   await page.locator('#smart-search').fill('P25C2');
