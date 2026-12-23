@@ -1,0 +1,56 @@
+// Department guards for the demo roles. Runs in the browser only: it keeps departments in their own
+// lane during internal testing and is not an authorization boundary (see demo-login.mjs).
+const everyone=['cs','eng','fin','master'];
+const tenancy=['cs','master'];
+const finance=['fin','master'];
+const meters=['eng','master'];
+const housekeeping=['cs','master','hk'];
+const workOrders=['cs','eng','master'];
+const master=['master'];
+
+const table=groups=>Object.fromEntries(groups.flatMap(([roles,names])=>names.map(name=>[name,roles])));
+
+const screenRoles=table([
+  [[...everyone,'hk'],['home','practice']],
+  [everyone,['items','open','done','wo','closed','report']],
+  [tenancy,['lot-type','lot-master','active','inactive','owners','renters']],
+  [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
+  [['eng'],['handover-list']],
+  [['eng','fin','master'],['meters','ipl','we']],
+  [finance,['debtor','payments','credit-notes','charges','credits']],
+  [housekeeping,['hk-contracts']],
+  [master,['unit-rates','utility-rates']],
+]);
+
+const orderActions=['wo-edit','reply','assign','lines','close','department'];
+const actionRoles=table([
+  [[...everyone,'hk'],['export','export-grid']],
+  [everyone,['request-view','wo-view','print','print-completion']],
+  [tenancy,['request-add','verify','to-eng','to-cs','create-wo']],
+  [workOrders,['wo-add',...orderActions]],
+  [tenancy,['unit-edit','owner-add','person-add','renter-add','person-edit','person-end','member-add','person-details',
+    'owner-handover','add-invite','check-handover','finish-handover']],
+  [master,['item-add','item-edit','type-add','type-edit','type-archive','rate-save','rates-all','utility-save','utility-archive']],
+  [meters,['meter-add','meter-edit','meter-confirm']],
+  [['eng','fin','master'],['meter-photos']],
+  [finance,['issue-month','service-add','charge-void','break-save','credit-save','credit-void','view-invoice','print-invoice',
+    'pay-invoice','invoice-void','credit-note','credit-note-void','payment-reverse']],
+  [housekeeping,['contract-add','contract-end','contract-void']],
+]);
+const importRoles={items:master,meters,'lot-master':tenancy,active:tenancy};
+
+export const canOpen=(role,screen)=>Boolean(screenRoles[screen]?.includes(role));
+
+// Why this role may not perform the action ('' when it may). Unknown actions are denied.
+export function denial(role,action,{screen='',order=null}={}) {
+  const roles=['import-csv','template-csv'].includes(action)?importRoles[screen]:actionRoles[action];
+  if(!roles?.includes(role)) return 'Tindakan ini tidak tersedia untuk departemen Anda.';
+  if(role==='eng'&&order&&orderActions.includes(action)&&order.dept!=='Engineering') {
+    return 'WO '+order.id+' ditangani departemen '+order.dept+'. Engineering hanya mengubah WO Engineering.';
+  }
+  return '';
+}
+export const can=(role,action,context)=>!denial(role,action,context);
+
+// Home search opens the unit in a screen the department already has in its menu.
+export const unitScreen=role=>({cs:'lot-master',master:'lot-master',fin:'ipl',eng:'meters'})[role]||'';

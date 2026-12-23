@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { dateJakarta } from '../domain.mjs';
+import { currentPeriod } from '../operations.mjs';
+
+const base='http://127.0.0.1:4197';
+const server=spawn(process.execPath,['server.mjs'],{cwd:new URL('../',import.meta.url),env:{...process.env,PORT:'4197'},stdio:'ignore'});
+let browser;
+try{
+ for(let i=0;i<40;i++){try{if((await fetch(base)).ok)break;}catch{}await setTimeout(100);}
+ browser=await chromium.launch();
+ const cs=await browser.newPage();
+ const finance=await browser.newPage();
+ const eng=await browser.newPage();
+ const action=(page,id)=>page.locator('button[data-action="'+id+'"]').click();
+ const menu=async(page,group,id)=>{await page.getByRole('button',{name:group,exact:false}).first().click();await page.locator('.dropdown [data-screen="'+id+'"]').click();};
+ const fill=(page,key,value)=>page.locator('#dialog [name="'+key+'"]').fill(value);
+ const save=async(page)=>{await page.locator('#dialog [type=submit]').click();await page.locator('#dialog').waitFor({state:'hidden'});};
+ const dismiss=page=>page.locator('#dialog [aria-label="Tutup dialog"]').click();
+ const today=dateJakarta();
+ const period=currentPeriod();
+ const row=(page,s)=>page.locator('tbody tr[data-id]').filter({hasText:s}).first();
+ const room=async(page,code)=>{
+  await action(page,'open-room');
+  await fill(page,'code',code);
+  await page.locator('#dialog [type=submit]').click();
+  await page.getByLabel('Kode ruang',{exact:true}).waitFor();
+  const key=await page.getByLabel('Kode ruang',{exact:true}).inputValue();
+  await dismiss(page);
+  return key;
+ };
+ await cs.goto(base);
+ await action(cs,'login-cs');
+ await cs.locator('#home-search').fill('Q-7A');
+ await cs.locator('[data-home-lot="Q7A"]').click();
+ await row(cs,'Q7A').click();
+ await action(cs,'unit-edit');
+ await fill(cs,'owner','Pemilik Browser QA');
+ await save(cs);
+ await menu(cs,'Tenancy Management','renters');
+ await action(cs,'renter-add');
+ await fill(cs,'lot','Q 7 A');
+ await fill(cs,'name','Penyewa Browser QA');
+ await fill(cs,'start',today);
+ await fill(cs,'end',today);
+ await save(cs);
+ await row(cs,'Penyewa Browser QA').waitFor();
+ const code=await room(cs,'');
+ assert.match(code,/^[a-f0-9]{64}$/);
+
+ await eng.goto(base);
+ await action(eng,'login-eng');
+ await room(eng,code);
+ await menu(eng,'Account Receivable','meters');
+ await action(eng,'meter-add');
+ await fill(eng,'lot','Q7A');
+ await fill(eng,'e0','0');
+ await fill(eng,'e1','3200');
+ await fill(eng,'w0','0');
+ await fill(eng,'w1','0.57');
+ await save(eng);
+ await row(eng,'Q7A').filter({hasText:'Tinjau SPV'}).click();
+ await action(eng,'meter-edit');
+ await fill(eng,'e1','320');
+ await save(eng);
+ await row(eng,'Q7A').filter({hasText:'Siap'}).waitFor();
+
+ await finance.goto(base);
+ await action(finance,'login-fin');
+ await room(finance,code);
+ await menu(finance,'Account Receivable','ipl');
+ assert.equal(await finance.locator('#screen-period').inputValue(),period);
+ await row(finance,'Penyewa Browser QA').waitFor();
+ await action(finance,'issue-month');
+ await finance.locator('#dialog [data-toggle-batch]').check();
+ await save(finance);
+ await menu(finance,'Debtor','debtor');
+ await row(finance,'Penyewa Browser QA').click();
+ await action(finance,'pay-invoice');
+ await fill(finance,'amount','10000');
+ await fill(finance,'reference','QA-PEMBAYARAN');
+ await save(finance);
+ assert.match(await row(finance,'Penyewa Browser QA').innerText(),/10\.000/);
+ console.log('Browser operations passed: shorthand search, tenancy, room sync across three sessions, meter hold/correction, invoice to renter and payment.');
+}finally{await browser?.close();server.kill();}
