@@ -124,8 +124,13 @@ test('item line price is a numeric snapshot; remove leaves line history', () => 
   assert.equal(line.price*line.qty,2500000);
   saveItem(db,{...item,price:45000},item.code);
   assert.equal(line.price,1250000);
-  removeLine(db,work.id,line.id);
+  assert.throws(()=>removeLine(db,work.id,line.id,{by:'QA CS 1'}),/Alasan/);
+  assert.equal(line.removed,false);
+  removeLine(db,work.id,line.id,{reason:'Salah pilih item',by:'QA CS 1'});
   assert.equal(line.removed,true);
+  assert.deepEqual([line.removedReason,line.removedBy],['Salah pilih item','QA CS 1']);
+  assert.ok(Date.parse(line.removedAt));
+  assert.throws(()=>removeLine(db,work.id,line.id,{reason:'Ulang',by:'QA CS 1'}),/sudah dibatalkan/);
   assert.equal(work.lines[0],line);
   const next = addLine(db,work.id,{code:item.code,qty:2});
   assert.equal(next.id,'L2');

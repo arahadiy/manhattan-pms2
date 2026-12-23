@@ -17,7 +17,9 @@ test('loopback entry point serves app assets and initializes both role menus', a
     await setTimeout(100);
   }
   assert.equal(home?.status, 200);
-  assert.match(await home.text(), /<div id="app"><\/div>/);
+  const html=await home.text();
+  assert.match(html, /<div id="app"><\/div>/);
+  assert.match(html, /<link rel="icon" href="data:image\/svg/);
   assert.equal((await fetch(base+'/style.css')).status,200);
   assert.equal((await fetch(base+'/README.md')).status,404);
   assert.equal((await fetch(base,{method:'POST'})).status,405);
@@ -37,7 +39,7 @@ test('loopback entry point serves app assets and initializes both role menus', a
   globalThis.localStorage=store();
   globalThis.sessionStorage=store();
   globalThis.document={querySelector:s=>({'#app':app,'#dialog':dialog}[s]??null)};
-  for(const name of ['app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','sync.mjs']) await get(name);
+  for(const name of ['app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']) await get(name);
   try {
     await import('../app.mjs');
     assert.match(app.innerHTML,/Masuk sebagai Customer Service/);

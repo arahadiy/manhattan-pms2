@@ -29,6 +29,20 @@ export function parseMoney(value) {
   if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(normalized)) return NaN;
   return Number(normalized.replaceAll('.', ''));
 }
+// Live formatting for Rupiah inputs. An empty field stays empty: '' means "not filled in", never Rp 0.
+export function formatMoneyInput(value, caret = value.length) {
+  const digits = value.replace(/\D/g,'').slice(0,15);
+  if (!digits) return {value:'', caret:0};
+  let after = value.slice(caret).replace(/\D/g,'').length;
+  const formatted = money(Number(digits));
+  let position = formatted.length;
+  while (after > 0 && position > 3) {
+    position--;
+    if (/\d/.test(formatted[position])) after--;
+  }
+  return {value:formatted, caret:position};
+}
+export const dateTimeLabel = (iso) => iso ? `${dateJakarta(new Date(iso))} ${timeJakarta(new Date(iso))}` : '';
 
 export function dateKey(value) {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
@@ -251,7 +265,10 @@ export function saveItem(db,input,previousCode) {
   return item;
 }
 
-export function addLine(db,id,{code,qty,note}) {
+// Lines on resident requests are billed to the unit unless marked otherwise; internal work is not.
+export const isBillable = (order,line) => line.billable ?? order.type === 'EX';
+
+export function addLine(db,id,{code,qty,note,billable}) {
   const order = activeWO(db,id);
   const item = db.items.find(x=>x.code===code && x.active!==false && !isPackage(x));
   requireThat(item,'Pilih barang atau jasa aktif dari Item Master File.');
@@ -260,15 +277,17 @@ export function addLine(db,id,{code,qty,note}) {
   const n = Number(qty);
   requireThat(Number.isFinite(n) && n>0 && n<=1000 && (item.quantityUnit==='kg' ? Math.abs(n*100-Math.round(n*100))<1e-8 : Number.isInteger(n)), 'Jumlah tidak valid untuk satuan katalog.');
   const {description,quantityUnit}=item;
-  const line = {code,description,quantityUnit,price,total:Math.round(n*price),id:nextId(order.lines,'L',1),qty:n,note:clean(note),removed:false};
+  const line = {code,description,quantityUnit,price,total:Math.round(n*price),id:nextId(order.lines,'L',1),qty:n,note:clean(note),
+    billable:billable ?? order.type === 'EX',removed:false};
   order.lines.push(line);
   return line;
 }
-export function removeLine(db,id,lineId) {
+export function removeLine(db,id,lineId,{reason,by}={}) {
   const order = activeWO(db,id);
   const line = findById(order.lines,lineId);
-  line.removed = true;
-  return line;
+  requireThat(!line.removed,'Item ini sudah dibatalkan.');
+  return Object.assign(line,{removed:true,removedReason:need(reason,'Alasan pembatalan'),
+    removedBy:need(by,'Nama petugas'),removedAt:new Date().toISOString()});
 }
 export function addReply(db,id,input) {
   const order = activeWO(db,id);
@@ -301,6 +320,9 @@ export function closeWO(db,id,input) {
   return order;
 }
 
+// The four sample units predate the Queen/Prince inventory and need a type for per-type catalogue prices.
+export const legacyUnitTypes = {'A-0101':'A','A-0202':'A','B-0704':'B1','B-0803':'B2'};
+
 export function seed(now = new Date()) {
   const today = dateJakarta(now);
   const db = {
@@ -310,7 +332,7 @@ export function seed(now = new Date()) {
       {lot:'A-0202',name:'QA Owner B',str:true},
       {lot:'B-0704',name:'QA Owner C',str:true},
       {lot:'B-0803',name:'QA Owner D',str:false},
-    ],
+    ].map(unit => ({...unit,type:legacyUnitTypes[unit.lot]})),
   };
   [
     {code:'BRG-001',description:'Lampu LED 9 W',price:45000},

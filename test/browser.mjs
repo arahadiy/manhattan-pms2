@@ -43,7 +43,7 @@ try {
   const selected=async (needle,filterLabel)=>{
     if(filterLabel)await page.getByRole('textbox',{name:filterLabel,exact:true}).fill(needle);
     const row=page.locator('tbody tr[data-id]').filter({hasText:needle}).first();
-    await row.click();
+    await row.locator('td').first().click();
     assert.equal(await row.getAttribute('aria-selected'),'true');
     return row;
   };
@@ -117,6 +117,8 @@ try {
   await checkVisible(modal.getByText('Jasa simulasi revisi',{exact:true}));
   assert.match(await modal.innerText(),/2\.500\.000/);
   await modal.getByRole('button',{name:'Hapus',exact:true}).click();
+  await fld('reason').fill('Salah pilih item');
+  await clickSave();
   await checkVisible(modal.getByText('Belum ada barang/jasa.'));
   await fld('code').selectOption('QA-E2E');
   await clickSave();
@@ -154,7 +156,7 @@ try {
   const result=page.waitForEvent('download');
   await act('export');
   const download=await result;
-  assert.match(await readFile(await download.path(),'utf8'),/"1250000"/);
+  assert.match(await readFile(await download.path(),'utf8'),/,1250000\r?$/m);
 
   await customer('open');
   assert(await page.locator('button.row-action[data-action=to-eng]').first().isVisible());
@@ -190,6 +192,7 @@ try {
 
   await page.setViewportSize({width:390,height:820});
   await page.reload();
+  await page.locator('.menu-toggle').click();
   await page.getByRole('button',{name:'Customer Services',exact:false}).first().click();
   await page.locator('.dropdown [data-screen="done"]').click();
   await checkVisible(page.getByRole('heading',{name:'Tenant Request Selesai'}));

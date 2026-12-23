@@ -1,7 +1,8 @@
 import * as d from './domain.mjs';
 import * as operations from './operations.mjs';
 import { createPractice, practiceGuide } from './practice.mjs';
-import { operationsScreens, periodScreens, screenHints, caseSearch, operationHandler, stringifyCSV } from './operations-ui.mjs';
+import { operationsScreens, periodScreens, screenHints, caseSearch, operationHandler, stringifyCSV, csvRows, invoiceLines, invoiceTotals } from './operations-ui.mjs';
+import { can, canOpen, denial, unitScreen } from './permissions.mjs';
 import { roomCode, validRoom, savedRoom, rememberRoom, syncRoom } from './sync.mjs';
 import { demoUsers, getDemoUser, chooseDemoUser, clearDemoUser } from './demo-login.mjs';
 const app = document.querySelector('#app');
@@ -15,8 +16,8 @@ function seedDemo() {
   operations.saveUnit(data,{lot:'P8A',owner:'QA Pemilik Prince',status:'Furnished ready'},actor);
   const month=operations.monthBounds(period);
   operations.savePerson(data,{lot:'Q8A',kind:'Penyewa',name:'QA Penyewa Queen',start:month.start,end:month.end},actor);
-  operations.saveMeter(data,{lot:'Q8A',period,date,e0:'1900',e1:'2140',w0:'60',w1:'67'},actor);
-  operations.saveMeter(data,{lot:'P8A',period,date,e0:'600',e1:'3800',w0:'25',w1:'31'},actor);
+  operations.saveMeter(data,{lot:'Q8A',period,date,e0:'1900',e1:'2140',w0:'60',w1:'67'},'QA Engineering','eng');
+  operations.saveMeter(data,{lot:'P8A',period,date,e0:'600',e1:'3800',w0:'25',w1:'31'},'QA Engineering','eng');
   return data;
 }
 function read() {
@@ -36,7 +37,7 @@ function readPractice(){
 }
 const restoredPractice=readPractice();
 let practiceMode=Boolean(restoredPractice), workspaceVersion=0, practiceLot='';
-let db=restoredPractice||operations.upgrade(read());
+let db=operations.upgrade(restoredPractice||read());
 let user=practiceMode?practiceUsers.find(u=>u.role===db.practice.role)||null:getDemoUser();
 let screen=practiceMode?'practice':'home', selected='', page=1, size=25;
 let filters = {}, quick = '', message = '', isError = false, period = db.practice?.period||operations.currentPeriod();
@@ -54,14 +55,12 @@ const tenancy = [['lot-type','Lot Type'],['lot-master','Lot Master File'],['acti
 const handoverCs = [['invite','Handover Invitation'],['str','Serah Terima'],['invite3','Invitation 3x'],['checklist','Checklist Unit'],['handover-report','Handover Report']];
 const handoverEng = [['handover-list','List Handover Unit']];
 const hk=[['hk-contracts','Kontrak']];
-const master=[['items','Katalog Barang & Jasa'],['unit-rates','IPL & SF per Unit']];
-const tenancyStaff=()=>['cs','master'].includes(user?.role);
-const housekeepingStaff=()=>tenancyStaff()||practiceMode&&user?.role==='hk';
-const debtor = [['debtor','Debtor Account']];
-const ar = [['meters','Pembacaan Meter'],['ipl','Penagihan Bulanan'],['we','Generate Invoice WE']];
+const master=[['items','Katalog Barang & Jasa'],['unit-rates','IPL & SF per Unit'],['utility-rates','Tarif Listrik, Air & PPN']];
+const debtor = [['debtor','Debtor Account'],['payments','Riwayat Pembayaran'],['credit-notes','Nota Kredit']];
+const ar = [['meters','Pembacaan Meter'],['ipl','Penagihan Bulanan'],['we','Generate Invoice WE'],['charges','Layanan Tambahan'],['credits','Prabayar IPL']];
 const tableId = row => String(row.id ?? row.code ?? row.lot);
-const titleFor = Object.fromEntries([['home','Home'],...customer,...tenancy,...handoverCs,...handoverEng,...debtor,...ar,...hk,['unit-rates','IPL & SF per Unit']]);
-const group = (label, entries) => `<div class="menu-group"><button type="button" class="menu-trigger" aria-expanded="false">${E(label)} <span aria-hidden="true">▾</span></button><div class="dropdown">${entries.map(([id,title])=>`<button type="button" data-screen="${id}"${id===screen?' aria-current="page"':''}>${E(title)}</button>`).join('')}</div></div>`;
+const titleFor = Object.fromEntries([['home','Home'],...customer,...tenancy,...handoverCs,...handoverEng,...debtor,...ar,...hk,...master.slice(1)]);
+const group = (label, all) => { const entries=all.filter(([id])=>canOpen(user.role,id)); return !entries.length?'':`<div class="menu-group"><button type="button" class="menu-trigger" aria-expanded="false">${E(label)} <span aria-hidden="true">▾</span></button><div class="dropdown">${entries.map(([id,title])=>`<button type="button" data-screen="${id}"${id===screen?' aria-current="page"':''}>${E(title)}</button>`).join('')}</div></div>`; };
 const counter = (screen, label, count) => `<button type="button" class="counter" data-screen="${screen}">${label} <span class="badge">${count ?? '—'}</span></button>`;
 const pending = () => db.orders.filter(o=>!o.closing);
 const requests = (done = false) => db.requests.filter(r=>(r.status===d.statuses[3])===done);
@@ -75,16 +74,17 @@ function shell(content) {
   const practiceBanner=practiceMode?`<div class="practice-banner"><div><strong>MODE LATIHAN</strong><span>Data fiktif · ${E(db.practice.period)} · tersimpan di tab ini</span></div>
     <div class="practice-actions">${user?btn('practice-guide','Panduan Latihan','')+
       btn('practice-reset','Acak Ulang','↻'):''}${btn('practice-exit','Keluar Mode Latihan','↪')}</div></div>`:'';
-  const navigation=user?`<nav class="menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
-    ${hkOnly?'':(tenancyStaff()?group('Tenancy Management',tenancy):'')+group('Customer Services',customer)+group('Serah Terima Unit',user.role==='eng'?handoverEng:handoverCs)}
-    ${housekeepingStaff()?group('Housekeeping',hk):''}${user.role==='master'?group('Master Data',master):''}
-    ${user.role==='eng'?group('Account Receivable',ar):['fin','master'].includes(user.role)?group('Debtor',debtor)+group('Account Receivable',ar):''}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<div class="header-actions">${hkOnly?'':counter('wo','WO Pending',pending().length)}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&!r.inactive&&r.end<d.dateKey(tonight())).length):''}<span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan WO" hidden></section>`;
+  const navigation=user?`<nav class="menu" id="main-menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
+    ${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group('Serah Terima Unit',[...handoverCs,...handoverEng])}
+    ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo','WO Pending',pending().length)}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&!r.inactive&&r.end<d.dateKey(tonight())).length):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
-const col = (label, value, html) => ({ label, value, html });
+const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
+// Phones show the record number under the unit, so the pinned column identifies the row on its own.
+const unitCell = r => `<span class="cell-key">${E(r.lot)}</span><small class="cell-sub">${E(r.id)}</small>`;
 const reqCols = [
-  col('No. Complain',val('id')),col('Tgl Laporan',val('date')),col('No. Unit',val('lot')),col('Nama Pelapor',val('name')),
+  col('No. Complain',val('id')),col('Tgl Laporan',val('date')),col('No. Unit',val('lot'),unitCell),col('Nama Pelapor',val('name')),
   col('Status Pelapor',val('reporter')),col('Sales / Agent',val('agent')),col('Kategori',val('category')),col('Pelaporan Via',val('via')),
   col('Isi Laporan',val('description')),col('Bersurat?',r=>r.letter?'Ya':'Tidak'),col('Lampiran',r=>r.attachment?.name),
   col('Tgl Verifikasi',val('verifiedDate')),col('Diverifikasi Oleh',val('verifiedBy')),col('Tujuan WO',val('dept')),
@@ -92,7 +92,7 @@ const reqCols = [
 ];
 const orderCols = [
   col('EX/IN',val('type')),col('No. Complain',val('requestId')),col('No. WO',val('id')),col('Jenis WO',val('category')),
-  col('Sub Jenis WO',val('subCategory')),col('Tanggal',val('date')),col('Estimasi Selesai',val('estimated')),col('No. Unit',val('lot')),
+  col('Sub Jenis WO',val('subCategory')),col('Tanggal',val('date')),col('Estimasi Selesai',val('estimated')),col('No. Unit',val('lot'),unitCell),
   col('Nama',val('name')),col('Uraian',val('description')),col('Status',val('status'),o=>badge(o.status)),
   col('Durasi',o=>d.duration(o).text),col('Durasi Bln',o=>d.duration(o).month),col('Diminta Oleh',val('requestBy')),
   col('Pelaporan Via',val('via')),col('Departemen',val('dept'),o=>workAction(o,'department',o.dept)),
@@ -108,7 +108,7 @@ const closeCols = [...orderCols,
   col('Petugas Penutupan',o=>o.closing?.by),col('Tindakan',o=>o.closing?.action),
 ];
 const itemCols = [col('Kode',val('code')),col('Deskripsi',val('description')),
-  col('Harga',i=>i.ratesByType?'Per tipe unit':d.money(i.price)),col('Kelompok',i=>i.group||d.priceGroups[0]),
+  col('Harga',i=>i.ratesByType?'Per tipe unit':d.money(i.price),null,{csv:i=>i.ratesByType?'Per tipe unit':i.price}),col('Kelompok',i=>i.group||d.priceGroups[0]),
   col('Satuan',i=>i.quantityUnit||'kali'),col('Kuota',val('quota')),col('Status',i=>i.active===false?'Nonaktif':'Aktif')];
 function getRows() {
   switch(screen) {
@@ -133,20 +133,21 @@ const toolbarFor = {
   report:[['wo-view','Lihat','◉'],['print','Cetak WO','▧'],['export','Unduh CSV','↓']],
 };
 const isRequest = () => ['open','done'].includes(screen);
-const columns = () => operationsScreens[screen]?.columns || (screen==='items'?itemCols:isRequest()?reqCols:['closed','report'].includes(screen)?closeCols:orderCols);
-const tenancyActions = ['unit-edit','owner-add','person-add','renter-add','person-edit','person-end','member-add','person-details','owner-handover','add-invite','check-handover','finish-handover'];
-const catalogueActions = ['item-add','item-edit','type-add','type-edit','type-remove','rate-save','rates-all'];
-const groupActions = new Set([...tenancyActions,...catalogueActions.filter(a=>!a.startsWith('item-')),
- 'contract-add','contract-end','meter-add','meter-edit','meter-confirm','issue-month','service-add','break-save','credit-save','pay-invoice','view-invoice','import-csv','template-csv']);
-const allows = action => {
- if(catalogueActions.includes(action)||screen==='items'&&action==='import-csv') return user?.role==='master';
- if (['meter-add','meter-edit','meter-confirm'].includes(action)||screen==='meters'&&action==='import-csv') return user?.role==='eng';
- if (['issue-month','service-add','break-save','credit-save','pay-invoice'].includes(action)) return ['fin','master'].includes(user?.role);
- if (['contract-add','contract-end'].includes(action)) return housekeepingStaff();
- if (tenancyActions.includes(action)||
-    ['lot-master','active'].includes(screen)&&action==='import-csv') return tenancyStaff();
- return true;
+const sourceColumns = () => operationsScreens[screen]?.columns || (screen==='items'?itemCols:isRequest()?reqCols:['closed','report'].includes(screen)?closeCols:orderCols);
+// On screen the columns people act on come first and stay pinned; CSV files keep the original order.
+const leading = {open:['No. Unit','Status','Aksi','No. Complain','No. WO'],done:['No. Unit','Status','No. Complain','No. WO'],
+  wo:['No. Unit','Status','No. WO','Petugas','Item & Service','Departemen'],closed:['No. Unit','Status','No. WO'],report:['No. Unit','Status','No. WO']};
+const actionColumn = {label:'Aksi',value:()=>'',html:r=>rowActionButtons(r),actions:true};
+const columns = () => {
+  const all=[...(inlineActions()?[actionColumn]:[]),...sourceColumns()];
+  if(!all.some(c=>c.label==='No. Unit')) return all;
+  const first=(leading[screen]||['No. Unit','Status']).map(label=>all.find(c=>c.label===label)).filter(Boolean);
+  return [...first,...all.filter(c=>!first.includes(c))];
 };
+const pinned = (c,i) => i===0?'pin pin-unit':c.label==='Status'&&i===1?'pin pin-status':c.actions&&i===2?'pin pin-actions row-actions':c.actions?'row-actions':'';
+const pinClass = (c,i,all) => all[0].label==='No. Unit'&&pinned(c,i)?` class="${pinned(c,i)}"`:'';
+const rowScreens = new Set(['items','open','done','wo','closed','report']);
+const allows = (action,order) => can(user?.role,action,{screen,order});
 const toolbar = () => [...(toolbarFor[screen]||operationsScreens[screen]?.toolbar||[]),...(['report'].includes(screen)?[]:[['export-grid','Unduh CSV','↓']])]
  .filter(([action])=>allows(action));
 const screenIntro = {
@@ -156,12 +157,11 @@ const screenIntro = {
 };
 function grid() {
   const reportFilter = periodScreens.includes(screen) ? '<label>Periode <input id="screen-period" type="month" value="'+E(period)+'"></label>' : screen==='report' ? `<form class="report-filter" id="range-form">${dateField('from','Dari tanggal',from,false)}${dateField('until','Sampai tanggal',until,false)}<button class="button primary">Tampilkan</button></form>` : screen==='closed' ? `<form class="report-filter" id="year-form"><label>Tahun penutupan <select id="year" name="year">${[...new Set([tonight().slice(-4),year,...db.orders.flatMap(o=>o.closing?[o.closing.closeDate.slice(-4)]:[])])].sort().reverse().map(y=>`<option${y===year?' selected':''}>${E(y)}</option>`).join('')}</select></label><button class="button primary">Tampilkan</button></form>` : '';
-  const actionHead = inlineActions() ? '<th scope="col">Aksi</th>' : '';
-  const pager = screen==='unit-rates' ? '' : pagerControls();
-  const label = ['items','unit-rates'].includes(screen)?'MASTER DATA':screen==='hk-contracts'?'HOUSEKEEPING':
-    tenancy.some(([id])=>id===screen)?'TENANCY MANAGEMENT':ar.some(([id])=>id===screen)||screen==='debtor'?'FINANCE':
+  const pager = pagerControls();
+  const label = ['items','unit-rates','utility-rates'].includes(screen)?'MASTER DATA':screen==='hk-contracts'?'HOUSEKEEPING':
+    tenancy.some(([id])=>id===screen)?'TENANCY MANAGEMENT':[...ar,...debtor].some(([id])=>id===screen)?'FINANCE':
     screen in operationsScreens?'SERAH TERIMA UNIT':'CUSTOMER SERVICES';
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${screenIntro[screen]||screenHints[screen]||''}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="Unit, nama, TR atau WO" value="${E(quick)}"></label>${reportFilter}</div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll ${screen==='unit-rates'?'rates-scroll':''}" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid"><thead><tr>${columns().map(c=>`<th scope="col">${c.label}</th>`).join('')}${actionHead}</tr><tr class="filter-row">${columns().map((c,i)=>`<th><input aria-label="Filter ${c.label}" data-filter="${i}" placeholder="Filter…" value="${E(filters[i]??'')}"></th>`).join('')}${inlineActions()?'<th></th>':''}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${screenIntro[screen]||screenHints[screen]||''}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="Unit, nama, TR atau WO" value="${E(quick)}"></label>${reportFilter}<span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
 }
 const pagerControls=()=>`<div class="pager"><label>Baris <select id="size" aria-label="Ukuran halaman">${[10,25,50,100,150,250].map(n=>`<option${n===size?' selected':''}>${n}</option>`).join('')}</select></label><button type="button" data-action="first" aria-label="Halaman pertama">«</button><button type="button" data-action="prev" aria-label="Halaman sebelumnya">‹</button><span id="page-info"></span><button type="button" data-action="next" aria-label="Halaman berikutnya">›</button><button type="button" data-action="last" aria-label="Halaman terakhir">»</button></div>`;
 const filtered = () => getRows().filter(r=>searchRow(r)&&columns().every((c,i)=>String(c.value(r)??'').toLowerCase().includes((filters[i]??'').toLowerCase())));
@@ -170,8 +170,8 @@ function searchRow(row) {
  if (screen==='lot-master'||screen.startsWith('handover')) return operations.unitSearch(row,quick);
  return caseSearch(row,columns(),db,quick);
 }
-const inlineActions=()=>screen==='open';
-const workAction=(order,action,label)=>screen==='wo'
+const inlineActions=()=>screen==='open'&&allows('create-wo');
+const workAction=(order,action,label)=>screen==='wo'&&allows(action,order)
   ? `<button type="button" class="button row-action row-cell-button" data-action="row-${action}" data-row-id="${E(order.id)}">${E(label||'—')}</button>`
   : E(label||'—');
 const rowActionButtons = r => [['to-eng','WO TO ENG'],['to-cs','WO TO CS'],['create-wo','BUAT WO']]
@@ -179,13 +179,13 @@ const rowActionButtons = r => [['to-eng','WO TO ENG'],['to-cs','WO TO CS'],['cre
 function rows() {
   const target=document.querySelector('#rows');
   if (!target) return;
-  const all=filtered(), pageSize=screen==='unit-rates'?Math.max(1,all.length):size, pages=Math.max(1,Math.ceil(all.length/pageSize));
+  const all=filtered(), pageSize=size, pages=Math.max(1,Math.ceil(all.length/pageSize));
   page=Math.min(page,pages);
   if(!all.some(r=>tableId(r)===selected)) selected='';
   target.innerHTML=all.slice((page-1)*pageSize,page*pageSize).map(r=>{
     const id=tableId(r);
-    return `<tr data-id="${E(id)}" tabindex="0" aria-selected="${id===selected}">${columns().map(c=>`<td title="${E(c.value(r)??'')}">${c.html?c.html(r):E(c.value(r)??'—')}</td>`).join('')}${inlineActions()?`<td class="row-actions">${rowActionButtons(r)}</td>`:''}</tr>`;
-  }).join('') || `<tr><td class="empty-table" colspan="${columns().length+(inlineActions()?1:0)}">Tidak ada data yang cocok.</td></tr>`;
+    return `<tr data-id="${E(id)}" tabindex="0" aria-selected="${id===selected}">${columns().map((c,i,all)=>`<td title="${E(c.value(r)??'')}"${pinClass(c,i,all)}>${c.html?c.html(r):E(c.value(r)??'—')}</td>`).join('')}</tr>`;
+  }).join('') || `<tr><td class="empty-table" colspan="${columns().length}">Tidak ada data yang cocok.</td></tr>`;
   document.querySelector('#table-count').textContent=`${all.length} data`;
   const info=document.querySelector('#page-info');
   if(info){
@@ -200,6 +200,12 @@ function rows() {
   alert.hidden=!message;
   alert.textContent=message;
   alert.dataset.error=String(isError);
+  syncScrollHint();
+}
+function syncScrollHint() {
+  const grid=document.querySelector('.grid-scroll');
+  const hint=document.querySelector('.scroll-hint');
+  if(grid&&hint) hint.hidden=grid.scrollWidth<=grid.clientWidth+1;
 }
 function practicePage(){
   const guide=practiceGuide(db,user.role);
@@ -216,7 +222,7 @@ function practicePage(){
 }
 function home() {
   if(practiceMode&&user.role==='hk') return practicePage();
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">RINGKASAN PROYEK</div><h1>Home</h1><p>Manhattan Condominium Medan · data simulasi</p><label class="home-search">Cari Unit / Penghuni <input type="search" id="home-search" placeholder="Q 7A, Queen, atau nama"><span id="home-results" aria-live="polite"></span></label></div><span class="table-count">1 proyek</span></div><div class="stats-grid"><div class="stat"><span>Unit Sudah STR</span><strong>${db.units.filter(u=>u.str).length}</strong></div><div class="stat"><span>WO Pending</span><strong>${pending().length}</strong></div></div><div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="grid-scroll"><table class="data-grid"><thead><tr>${d.statuses.map(s=>`<th scope="col">${badge(s)}</th>`).join('')}</tr></thead><tbody><tr>${d.statuses.map(s=>`<td><button type="button" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${db.requests.filter(r=>r.status===s).length}</button></td>`).join('')}</tr></tbody></table></div></section>`;
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">RINGKASAN PROYEK</div><h1>Home</h1><p>Manhattan Condominium Medan · data simulasi</p><label class="home-search">Cari Unit / Penghuni <input type="search" id="home-search" placeholder="Q 7A, Queen, atau nama"><span id="home-results" aria-live="polite"></span></label></div><span class="table-count">1 proyek</span></div><div class="stats-grid"><div class="stat"><span>Unit Sudah STR</span><strong>${db.units.filter(u=>u.str).length}</strong></div><div class="stat"><span>WO Pending</span><strong>${pending().length}</strong></div></div><div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="status-grid">${d.statuses.map(s=>`<button type="button" class="status-card" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${badge(s)}<strong>${db.requests.filter(r=>r.status===s).length}</strong></button>`).join('')}</div></section>`;
 }
 function render() {
   if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2</div><h1>Masuk ke demo</h1><p>Pilih peran untuk mencoba alur kerja dengan data simulasi. Tidak memerlukan kata sandi.</p><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'→',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
@@ -226,10 +232,9 @@ function render() {
 function go(id,status) {
   if(id==='practice'&&!(practiceMode&&user)) return;
   if(id!=='practice'&&!Object.hasOwn(titleFor,id)) return;
-  if(id==='unit-rates'&&user?.role!=='master'||id==='hk-contracts'&&!housekeepingStaff()) return;
-  if(user?.role==='hk'&&!['home','practice','hk-contracts'].includes(id)) return;
+  if(user&&!canOpen(user.role,id)) return;
   screen=id; filters={}; quick=''; selected=''; message=''; page=1; practiceLot='';
-  if(status) filters[14]=status;
+  if(status) filters[columns().findIndex(c=>c.label==='Status')]=status;
   render();
 }
 function inform(text,error=false) { message=text;isError=error;rows();if(error) document.querySelector('#message')?.scrollIntoView({block:'nearest'}); }
@@ -259,8 +264,10 @@ function modal(title, body, submit, label='Simpan') {
         if(name!=='csv'&&values[name] instanceof File){
           const f=values[name];
           if(!f.size){values[name]=null;continue;}
-          if(['photo','beforePhoto'].includes(name)&&!f.type.startsWith('image/')) throw new Error('Foto penutupan harus berupa gambar.');
+          const meterFile=['ePhoto','wPhoto'].includes(name);
+          if((meterFile||['photo','beforePhoto'].includes(name))&&!f.type.startsWith('image/')) throw new Error((meterFile?'Foto meter':'Foto penutupan')+' harus berupa gambar.');
           const shrunk=f.type.startsWith('image/')?await shrinkImage(f):null;
+          if(meterFile&&!shrunk) throw new Error('Foto meter '+f.name+' tidak dapat dibaca. Gunakan JPG, PNG atau WebP.');
           if(shrunk){values[name]=shrunk;continue;}
           if(f.size>750*1024)throw new Error('Berkas terlalu besar. Batas unggahan demo 750 KB.');
           const data=await new Promise((ok,fail)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=fail;r.readAsDataURL(f);});
@@ -425,7 +432,7 @@ async function route(r,dept) {
 }
 async function requestRowAction(action,id) {
   const r=db.requests.find(x=>x.id===id);
-  if(!r) return;
+  if(!r||!allows(action)) return;
   selected=id;
   if(action==='create-wo'){openCreateWO(r);return;}
   const before=structuredClone(db);
@@ -526,8 +533,8 @@ function reply(o) {
 }
 function itemTable(o, removable=false) {
   const active=o.lines.filter(l=>!l.removed);
-  const rows=active.map(l=>`<tr><td>${E(l.code)}</td><td>${E(l.description)}</td><td>${l.qty}</td><td>${d.money(l.price)}</td><td>${E(l.note||'—')}</td><td>${d.money(l.total??l.qty*l.price)}</td>${removable?`<td><button type="button" class="button danger" data-remove="${E(l.id)}">Hapus</button></td>`:''}</tr>`).join('');
-  return `<div class="grid-scroll wide"><table class="data-grid small-grid"><thead><tr><th>Kode</th><th>Deskripsi</th><th>Jml</th><th>Harga</th><th>Catatan</th><th>Subtotal</th>${removable?'<th>Aksi</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${removable?7:6}">Belum ada barang/jasa.</td></tr>`}</tbody><tfoot><tr><th colspan="5">Total</th><td>${d.money(active.reduce((n,l)=>n+(l.total??l.qty*l.price),0))}</td>${removable?'<td></td>':''}</tr></tfoot></table></div>`;
+  const rows=active.map(l=>`<tr><td>${E(l.code)}</td><td>${E(l.description)}</td><td>${l.qty}</td><td>${d.money(l.price)}</td><td>${E(l.note||'—')}</td><td>${d.isBillable(o,l)?'Ya':'Tidak'}</td><td>${d.money(l.total??l.qty*l.price)}</td>${removable?`<td><button type="button" class="button danger" data-remove="${E(l.id)}">Hapus</button></td>`:''}</tr>`).join('');
+  return `<div class="grid-scroll wide"><table class="data-grid small-grid"><thead><tr><th>Kode</th><th>Deskripsi</th><th>Jml</th><th>Harga</th><th>Catatan</th><th>Ditagihkan</th><th>Subtotal</th>${removable?'<th>Aksi</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${removable?8:7}">Belum ada barang/jasa.</td></tr>`}</tbody><tfoot><tr><th colspan="6">Total</th><td>${d.money(active.reduce((n,l)=>n+(l.total??l.qty*l.price),0))}</td>${removable?'<td></td>':''}</tr></tfoot></table></div>`;
 }
 function lines(o) {
   // A failed save restores db from a copy, so always work on the order as it is in db now.
@@ -535,9 +542,10 @@ function lines(o) {
   const unit=operations.lotOf(db,o.lot);
   const items=db.items.filter(i=>i.active!==false&&!d.isPackage(i)&&d.itemRate(i,unit)!=null);
   modal(`Item & Service · ${o.id}`,itemTable(o,true)+select('code','Pilih Item',options(items.map(i=>[i.code,`${i.description} · ${d.money(d.itemRate(i,unit))}`])))+
-    input('qty','Jumlah','1',{attrs:'inputmode="decimal"',required:true})+input('note','Catatan','',{wide:true})+
+    input('qty','Jumlah','1',{attrs:'inputmode="decimal"',required:true})+input('note','Catatan')+
+    `<label class="check-option wide"><input type="checkbox" name="billable" ${o.type==='EX'?'checked':''}> Tagihkan ke pemilik unit setelah WO ditutup</label>`+
     '<p class="wide" id="line-hint">Pilih item untuk melihat subtotal.</p>',async v=>{
-      d.addLine(db,o.id,{...v,qty:Number(v.qty.replace(',','.'))});await saveChanges();rows();lines(o);
+      d.addLine(db,o.id,{...v,billable:!!v.billable,qty:Number(v.qty.replace(',','.'))});await saveChanges();rows();lines(o);
     },'Tambah Item');
   const form=dialog.querySelector('form');
   form.querySelector('[data-dialog="cancel"]:not([aria-label])').textContent='Tutup';
@@ -545,13 +553,16 @@ function lines(o) {
     const item=items.find(i=>i.code===form.elements.code.value), price=d.itemRate(item,unit);
     document.querySelector('#line-hint').textContent=item?`Harga ${d.money(price)} / ${item.quantityUnit||'kali'} · Subtotal ${d.money(price*(Number(form.elements.qty.value.replace(',','.'))||0))}`:'Pilih item untuk melihat subtotal.';
   });
-  form.addEventListener('click',async e=>{
-    const id=e.target.closest('[data-remove]')?.dataset.remove;
-    if(!id||persisting)return;
-    const snapshot=JSON.stringify(db);
-    try{d.removeLine(db,o.id,id);await saveChanges();rows();lines(o);}
-    catch(err){if(err.status!==409)db=operations.upgrade(JSON.parse(snapshot));const target=form.querySelector('#form-error');target.hidden=false;target.textContent=err.message;}
+  form.addEventListener('click',e=>{
+    const line=o.lines.find(l=>l.id===e.target.closest('[data-remove]')?.dataset.remove);
+    if(line&&!persisting) cancelLine(o,line);
   });
+}
+function cancelLine(o,line) {
+  modal(`Batalkan Item · ${o.id}`,detail('Item',line.description)+detail('Subtotal',d.money(line.total??line.qty*line.price))+
+    textarea('reason','Alasan pembatalan','',true),async v=>{
+      d.removeLine(db,o.id,line.id,{reason:v.reason,by:user.name});await saveChanges();rows();lines(o);
+    },'Batalkan Item');
 }
 function closing(o) {
   modal(`Tutup Work Order · ${o.id}`,detail('No. WO',o.id)+detail('Tanggal WO',o.date)+
@@ -580,30 +591,45 @@ function print(o,completion=false) {
       safeAttachment(f)&&f.data.startsWith('data:image/')?`<figure><img src="${E(f.data)}" alt="${label}"><figcaption>${label}</figcaption></figure>`:'').join('');
     sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>LAPORAN PENUTUPAN · ${practiceMode?'MODE LATIHAN':'DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('Unit',o.lot)+detail('Mulai kerja',c.startDate+' '+c.startTime)+detail('Penutupan',c.closeDate+' '+c.closeTime)+detail('Durasi',d.duration(o).text)+detail('Petugas',c.by)+detail('Tanda tangan',c.signedAt?c.by:'')}</div><h3>Tindakan</h3><p>${E(c.action)}</p><div class="print-photos">${photos}</div>`;
   }
+  showPrint(sheet);
+}
+function showPrint(sheet) {
   sheet.hidden=false;
   window.print();
   sheet.hidden=true;
+}
+function printInvoice(i) {
+  const sheet=document.querySelector('#print-sheet');
+  const line=([label,total])=>`<tr><td>${E(label)}</td><td class="amount">${E(d.money(total))}</td></tr>`;
+  const usage=i.reading?`<h3>Pembacaan Meter</h3><div class="form-grid">${detail('Listrik (kWh)',`${i.reading.e0/100} → ${i.reading.e1/100}`)+detail('Air (m³)',`${i.reading.w0/100} → ${i.reading.w1/100}`)}</div>`:'';
+  sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>INVOICE ${i.kind==='OT'?'LAYANAN TAMBAHAN':'BULANAN'} · ${practiceMode?'MODE LATIHAN':'DOKUMEN DEMO'}</p></header><h2>${E(i.id)}${i.voided?' · DIBATALKAN':''}</h2>
+    <div class="form-grid">${detail('No. Unit',i.lot)+detail('Penerima',i.recipient)+detail('Periode',i.from?`${operations.dateLabel(i.from)} – ${operations.dateLabel(i.to)}`:operations.periodLabel(i.period))+detail('Jatuh Tempo',operations.dateLabel(i.due))+detail('Status',operations.invoiceStatus(i))+detail('Diterbitkan Oleh',i.issuer)}</div>
+    ${i.voided?`<h3>Alasan Pembatalan</h3><p>${E(i.voided.reason)} · ${E(i.voided.actor)} · ${E(d.dateTimeLabel(i.voided.at))}</p>`:''}${usage}
+    <h3>Rincian Tagihan</h3><table class="invoice-lines"><thead><tr><th>Uraian</th><th class="amount">Jumlah</th></tr></thead><tbody>${invoiceLines(i).map(line).join('')}</tbody><tfoot>${invoiceTotals(i).map(line).join('')}</tfoot></table>`;
+  showPrint(sheet);
 }
 function download(name,contents){
   const url=URL.createObjectURL(new Blob(['\uFEFF',contents],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const csvExtras = {
+  report:[{label:'Total Item (Rp)',value:o=>o.lines.filter(l=>!l.removed).reduce((n,l)=>n+(l.total??l.qty*l.price),0)}],
+  items:d.priceBands.map(band=>({label:'Tarif tipe '+d.priceBandLabels[band],value:i=>i.ratesByType?.[band]??''})),
+};
 function exportCsv(){
-  const cols=columns(), report=screen==='report';
-  const head=[...cols.map(c=>c.label),...(report?['Total Item (Rp)']:[])];
-  const values=filtered().map(row=>[...cols.map(c=>c.value(row)),...(report?[row.lines.filter(l=>!l.removed).reduce((n,l)=>n+(l.total??l.qty*l.price),0)]:[])]);
-  download((practiceMode?'latihan-':'')+(report?'work-order-demo.csv':screen+'-demo.csv'),stringifyCSV([head,...values]));
+  const name=screen==='report'?'work-order-demo.csv':screen+'-demo.csv';
+  download((practiceMode?'latihan-':'')+name,stringifyCSV(csvRows([...sourceColumns(),...(csvExtras[screen]||[])],filtered())));
 }
 const handleOperation = operationHandler({modal,input,dateField,select,options,textarea,lot,file,detail,field,E,today:tonight,dialog,
- model:operations,currency:d.money,download,replaceState:v=>{db=v;}});
+ model:operations,currency:d.money,download,printInvoice,replaceState:v=>{db=v;}});
 
 app.addEventListener('click', e=>{
   const jump=e.target.closest('[data-practice-step]');
   if(jump&&practiceMode&&user){navigatePractice(jump.dataset.practiceStep);return;}
   const pickedUnit=e.target.closest('[data-home-lot]');
   if(pickedUnit){
-    go('lot-master');quick=pickedUnit.dataset.homeLot;rows();
+    go(unitScreen(user.role));quick=pickedUnit.dataset.homeLot;rows();
     const search=document.querySelector('#smart-search');
     if(search)search.value=quick;
     return;
@@ -617,7 +643,7 @@ app.addEventListener('click', e=>{
     if(screen==='open') requestRowAction(action,rowId);
     if(screen==='wo'){
       const order=pending().find(x=>x.id===rowId);
-      if(!order) return;
+      if(!order||!allows(action.slice(4),order)) return;
       selected=rowId;
       if(action==='row-department') department(order);
       if(action==='row-assign') assign(order);
@@ -639,6 +665,11 @@ app.addEventListener('click', e=>{
   if(row){selectRow(row);return;}
   if(!action)return;
   if(persisting){inform('Sedang menyimpan ruang. Coba lagi sesaat.',true);return;}
+  if(action==='menu-toggle'){
+    const toggle=e.target.closest('.menu-toggle');
+    toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+    return;
+  }
   if(action.startsWith('login-')){
     const role=action.slice(6);
     if(practiceMode){
@@ -670,14 +701,15 @@ app.addEventListener('click', e=>{
   if(action==='request-add'){requestInput();return;}
   if(action==='wo-add'){orderForm();return;}
   if(action==='export'||action==='export-grid'){exportCsv();return;}
-  if(groupActions.has(action)){
-    if(!allows(action)) return;
-    try {handleOperation(action,current(),{db,period,screen,actor:user.name,finish,practiceLot});}
+  if(!rowScreens.has(screen)||action==='import-csv'||action==='template-csv'){
+    try {handleOperation(action,current(),{db,period,screen,actor:user.name,role:user.role,finish,practiceLot});}
     catch(error){inform(error.message,true);}
     return;
   }
   const r=current();
   if(!r){inform('Pilih baris terlebih dahulu!',true);return;}
+  const blocked=denial(user.role,action,{screen,order:isRequest()?null:r});
+  if(blocked){inform(blocked,true);return;}
   switch(action){
     case 'item-edit':itemForm(r);break;
     case 'request-view':requestView(r);break;
@@ -766,14 +798,8 @@ dialog.addEventListener('input', e=>{
   const target=e.target;
   if(target.hasAttribute('data-date')){maskDateInput(target);return;}
   if(!target.hasAttribute('data-money')) return;
-  const digits=target.value.replace(/[^0-9]/g,'').slice(0,15);
-  let after=target.value.slice(target.selectionStart ?? target.value.length).replace(/[^0-9]/g,'').length;
-  target.value=d.money(Number(digits)||0);
-  let caret=target.value.length;
-  while(after>0 && caret>3) {
-    caret--;
-    if(/[0-9]/.test(target.value[caret])) after--;
-  }
+  const {value,caret}=d.formatMoneyInput(target.value,target.selectionStart ?? undefined);
+  target.value=value;
   target.setSelectionRange(caret,caret);
 });
 app.addEventListener('input', e=>{
@@ -781,6 +807,7 @@ app.addEventListener('input', e=>{
 });
 render();
 if(typeof window!=='undefined'){
+  window.addEventListener('resize',syncScrollHint);
   window.addEventListener('focus',()=>{void refreshRoom();});
   window.addEventListener('storage',event=>{
     if(!practiceMode&&!room&&event.key===key&&!dialog.open&&!persisting){db=operations.upgrade(read());render();}
