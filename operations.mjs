@@ -330,7 +330,7 @@ export function rateFor(db,lot,period) {
 }
 export function utilityRateFor(db,period) {
   const rows=db.utilityRates.filter(r=>!r.voided).sort((a,b)=>b.period.localeCompare(a.period));
-  return rows.find(r=>r.period<=period)||rows.at(-1)||baseTariffs;
+  return rows.find(r=>r.period<=period)||null;
 }
 export function saveUtilityRate(db,input,actor) {
   monthBounds(input.period);
@@ -452,6 +452,12 @@ export function saveMeter(db,input,actor,role='eng') {
     confirmed:'',confirmedBy:'',photos,
     history:old?[...(old.history||[]),{date:old.date,e0:old.e0,e1:old.e1,w0:old.w0,w1:old.w1,actor:old.actor,confirmed:old.confirmed}]:[]};
   const changed=!old||['e0','e1','w0','w1'].some(k=>old[k]!==row[k]);
+  // Check before mutating either reading. A later invoice depends on this baseline.
+  if(changed) {
+    const next=db.meters.filter(r=>r.lot===u.lot&&r.period>row.period).sort((a,b)=>a.period.localeCompare(b.period))[0];
+    const locked=next&&activeInvoices(db,u.lot,next.period).find(i=>i.kind!=='OT');
+    if(locked) throw Error('Rekonsiliasi meter '+next.period+' diperlukan. Batalkan invoice '+locked.id+' sebelum mengubah periode sebelumnya.');
+  }
   if (old) Object.assign(old,row); else db.meters.push(row);
   writeAudit(db,old?'koreksi meter':'baca meter',key,actor);
   if(changed) recheckNextMeter(db,row,actor);
@@ -613,7 +619,7 @@ export function billingPreview(db,lot,period) {
   const m=db.meters.find(x=>x.lot===u.lot&&x.period===period);
   const parties=occupancy(db,u,period);
   const charges=chargeRows(db,period,u.lot).filter(x=>x.status==='Belum ditagih');
-  const held=parties.some(p=>!p.name)?'Lengkapi penghuni':!u.area?'Luas belum tersedia':!m?'Meter belum ada':m.flags.length&&!m.confirmed?'Tinjau SPV':'';
+  const held=parties.some(p=>!p.name)?'Lengkapi penghuni':!u.area?'Luas belum tersedia':!m?'Meter belum ada':m.flags.length&&!m.confirmed?'Tinjau SPV':!utilityRateFor(db,period)?'Tarif utilitas belum tersedia':'';
   const mainReady=!main.length&&!held;
   const servicesReady=Boolean(charges.length&&u.name&&(!m||mainReady||main.length));
   const mainState=main.length?'Terbit':held||'Siap';
@@ -633,7 +639,7 @@ export function billingPreview(db,lot,period) {
     note:!main.length&&parties.length>1?'Pergantian penghuni: '+parties.map(p=>p.name?dayRange(p):dayRange({...p,name:'Pemilik belum diisi'})).join(' · ')+'. Biaya dibagi per hari.':''};
 }
 export function issueMonth(db,period,lots,actor) {
-  const rows=[...new Set(lots)].map(lot=>billingPreview(db,lot,period));
+  const rows=[...new Set(lots.map(lot=>lotOf(db,lot).lot))].map(lot=>billingPreview(db,lot,period));
   if(!rows.length||rows.some(r=>r.state!=='Siap')) throw Error('Pilih tagihan siap. Muat ulang untuk melihat perubahan.');
   const saved=[];
   const issue=(kind,bill)=>{

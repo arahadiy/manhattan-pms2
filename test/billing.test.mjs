@@ -107,7 +107,7 @@ test('utility tariffs and PPN follow their effective month and keep history',t=>
   clock(t);
   const db=setup();
   assert.deepEqual([preview(db).electricity,preview(db).water,preview(db).tax],[187000,71500,0]);
-  assert.equal(o.utilityRateFor(db,'2025-06').electricity,1870,'months before the first tariff use the first tariff');
+  assert.equal(o.utilityRateFor(db,'2025-06'),null);
   o.saveUtilityRate(db,{period:'2027-01',electricity:'Rp 2.000',water:'Rp 8.000',ppn:'11'},master);
   assert.equal(preview(db).electricity,187000);
   o.saveUtilityRate(db,{period,electricity:'Rp 1.900',water:'Rp 7.200',ppn:'11,5'},master);
@@ -505,4 +505,27 @@ test('inactive residents and settled invoices refuse to open their forms',async 
   assert.throws(()=>handle('meter-photos',db.meters[0],context),/Belum ada foto/);
   handle('view-invoice',mc,{...context,screen:'debtor'});
   assert.match(opened[0],/^Invoice Demo · /);
+});
+
+test('No future fallback for unpriced months',()=>{
+  const db=setup();
+  o.saveUtilityRate(db,{period:'2027-01',electricity:'3000',water:'8000'},master);
+  o.archiveUtilityRate(db,'UTL-2026-01','Salah input',master);
+  assert.match(preview(db).status,/Tarif utilitas/);
+  assert.throws(()=>issue(db),/siap/);
+  assert.equal(db.invoices.length,0);
+});
+test('Earlier reading requires reconciliation before changing issued baseline',()=>{
+  const db=setup(), [inv]=issue(db);
+  const save=()=>o.saveMeter(db,{...reading,period:'2026-11',date:'20/11/2026',e0:'900',e1:'1050'},eng);
+  const before=structuredClone(db);
+  assert.throws(save,/Rekonsiliasi/);
+  assert.deepEqual(db,before);
+  o.voidInvoice(db,inv.id,'Koreksi meter',fin);
+  save();
+  assert.match(preview(db).status,/Tinjau SPV/);
+});
+test('Resolve unit aliases before issuing a batch',()=>{
+  const db=setup();
+  assert.equal(o.issueMonth(db,period,[lot,'q-7a','Q.7A'],fin).length,1);
 });
