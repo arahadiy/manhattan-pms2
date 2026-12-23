@@ -54,7 +54,7 @@ export const operationsScreens = {
     rows:db=>{
       const now=o.currentPeriod(), active=o.utilityRateFor(db,now);
       return [...db.utilityRates].sort((a,b)=>b.period.localeCompare(a.period))
-        .map(r=>({...r,state:r.voided?'Diarsipkan':r.id===active.id?'Berlaku sekarang':r.period>now?'Terjadwal':'Riwayat'}));
+        .map(r=>({...r,state:r.voided?'Diarsipkan':r.id===active?.id?'Berlaku sekarang':r.period>now?'Terjadwal':'Riwayat'}));
     }},
   invite:{toolbar:[['add-invite','Catat Undangan','＋']]},
   str:{toolbar:[['check-handover','Isi Checklist','✓'],['finish-handover','Selesaikan STR','✓']]},
@@ -502,8 +502,8 @@ export function operationHandler(ui){
    }
    case 'utility-save':{
     const next=row&&!row.voided?row:o.utilityRateFor(db,period);
-    return modal('Tarif Listrik, Air & PPN',month('period','Berlaku mulai',row?.period||period)+rupiah('electricity','Listrik / kWh',d.money(next.electricity))+
-      rupiah('water','Air / m³',d.money(next.water))+input('ppn','PPN listrik & air (%)',String(next.ppn||0).replace('.',','),{attrs:'inputmode="decimal"'})+
+    return modal('Tarif Listrik, Air & PPN',month('period','Berlaku mulai',row?.period||period)+rupiah('electricity','Listrik / kWh',next?d.money(next.electricity):'')+
+      rupiah('water','Air / m³',next?d.money(next.water):'')+input('ppn','PPN listrik & air (%)',String(next?.ppn||0).replace('.',','),{attrs:'inputmode="decimal"'})+
       '<p class="wide muted">Isi 0 bila PPN tidak dikenakan. Bulan yang sudah punya tarif akan diperbarui; nilai lama tetap tersimpan.</p>',
       expect(v=>o.saveUtilityRate(db,v,actor),'Tarif utilitas disimpan.'));
    }
