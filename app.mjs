@@ -5,15 +5,19 @@ import { operationsScreens, periodScreens, screenHints, caseSearch, operationHan
 import { can, canOpen, denial, unitScreen } from './permissions.mjs';
 import { roomCode, validRoom, savedRoom, rememberRoom, syncRoom } from './sync.mjs';
 import { demoUsers, getDemoUser, chooseDemoUser, clearDemoUser } from './demo-login.mjs';
+import { queues, deskSummary, setupHandover, handleHandover } from './desk.mjs';
+setupHandover(operationsScreens);
+let focusQueue='', tower='', strFrom='', strTo='';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const key = 'manhattan-pms2-demo-data-v1';
-const practiceKey = 'manhattan-pms2-practice-v1';
+const practiceKey = 'manhattan-pms2-practice-v25';
 function seedDemo() {
   const data=operations.upgrade(d.seed());
   const actor='QA Demo', period=operations.currentPeriod(), date=d.dateJakarta();
   operations.saveUnit(data,{lot:'Q8A',owner:'QA Pemilik Queen',status:'Standard ready'},actor);
   operations.saveUnit(data,{lot:'P8A',owner:'QA Pemilik Prince',status:'Furnished ready'},actor);
+  operations.saveHandover(data,{lot:'Q8A',complete:true,completed:date,checks:operations.handoverChecks},actor);
   const month=operations.monthBounds(period);
   operations.savePerson(data,{lot:'Q8A',kind:'Penyewa',name:'QA Penyewa Queen',start:month.start,end:month.end},actor);
   operations.saveMeter(data,{lot:'Q8A',period,date,e0:'1900',e1:'2140',w0:'60',w1:'67'},'QA Engineering','eng');
@@ -56,12 +60,12 @@ const handoverCs = [['invite','Handover Invitation'],['str','Serah Terima'],['in
 const handoverEng = [['handover-list','List Handover Unit']];
 const hk=[['hk-contracts','Kontrak']];
 const master=[['items','Katalog Barang & Jasa'],['unit-rates','IPL & SF per Unit'],['utility-rates','Tarif Listrik, Air & PPN']];
-const debtor = [['debtor','Debtor Account'],['payments','Riwayat Pembayaran'],['credit-notes','Nota Kredit']];
-const ar = [['meters','Pembacaan Meter'],['ipl','Penagihan Bulanan'],['we','Generate Invoice WE'],['charges','Layanan Tambahan'],['credits','Prabayar IPL']];
+const debtor = [['accounts','Debtor Account'],['debtor','Daftar Invoice'],['payments','Riwayat Pembayaran'],['credit-notes','Nota Kredit']];
+const ar = [['meters','Pembacaan Meter'],['ipl','Generate Invoices IPL SF'],['we','Generate Invoice WE'],['charges','Layanan Tambahan'],['credits','Prabayar IPL']];
 const tableId = row => String(row.id ?? row.code ?? row.lot);
 const titleFor = Object.fromEntries([['home','Home'],...customer,...tenancy,...handoverCs,...handoverEng,...debtor,...ar,...hk,...master.slice(1)]);
 const group = (label, all) => { const entries=all.filter(([id])=>canOpen(user.role,id)); return !entries.length?'':`<div class="menu-group"><button type="button" class="menu-trigger" aria-expanded="false">${E(label)} <span aria-hidden="true">▾</span></button><div class="dropdown">${entries.map(([id,title])=>`<button type="button" data-screen="${id}"${id===screen?' aria-current="page"':''}>${E(title)}</button>`).join('')}</div></div>`; };
-const counter = (screen, label, count) => `<button type="button" class="counter" data-screen="${screen}">${label} <span class="badge">${count ?? '—'}</span></button>`;
+const counter = (screen, label, count,queue='') => `<button data-queue="${queue}" type="button" class="counter" data-screen="${screen}">${label} <span class="badge">${count ?? '—'}</span></button>`;
 const pending = () => db.orders.filter(o=>!o.closing);
 const requests = (done = false) => db.requests.filter(r=>(r.status===d.statuses[3])===done);
 const current = () => getRows().find(r=>tableId(r)===selected);
@@ -77,18 +81,20 @@ function shell(content) {
   const navigation=user?`<nav class="menu" id="main-menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
     ${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group('Serah Terima Unit',[...handoverCs,...handoverEng])}
     ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo','WO Pending',pending().length)}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&!r.inactive&&r.end<d.dateKey(tonight())).length):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.5</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo','WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.5 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
 const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
 // Phones show the record number under the unit, so the pinned column identifies the row on its own.
 const unitCell = r => `<span class="cell-key">${E(r.lot)}</span><small class="cell-sub">${E(r.id)}</small>`;
+const requestStep = r => r.closedDate?'Selesai':r.woId?'WO '+r.woId:r.dept?'CS · Buat WO':r.verifiedDate?'CS · Pilih tujuan':'CS · Verifikasi';
+const woLink = r => r.woId?`<button type="button" data-open-wo="${E(r.woId)}">${E(r.woId)}</button>`:'—';
 const reqCols = [
   col('No. Complain',val('id')),col('Tgl Laporan',val('date')),col('No. Unit',val('lot'),unitCell),col('Nama Pelapor',val('name')),
   col('Status Pelapor',val('reporter')),col('Sales / Agent',val('agent')),col('Kategori',val('category')),col('Pelaporan Via',val('via')),
   col('Isi Laporan',val('description')),col('Bersurat?',r=>r.letter?'Ya':'Tidak'),col('Lampiran',r=>r.attachment?.name),
   col('Tgl Verifikasi',val('verifiedDate')),col('Diverifikasi Oleh',val('verifiedBy')),col('Tujuan WO',val('dept')),
-  col('Status',val('status'),r=>badge(r.status)),col('No. WO',val('woId')),col('Ditutup Oleh',val('closedBy')),col('Tgl Selesai',val('closedDate')),
+  col('Status',val('status'),r=>badge(r.status)+(!r.woId?'<small class="next-step">'+E(requestStep(r))+'</small>':'')),col('No. WO',val('woId'),woLink),col('Tindak lanjut',requestStep),col('Ditutup Oleh',val('closedBy')),col('Tgl Selesai',val('closedDate')),
 ];
 const orderCols = [
   col('EX/IN',val('type')),col('No. Complain',val('requestId')),col('No. WO',val('id')),col('Jenis WO',val('category')),
@@ -156,15 +162,20 @@ const screenIntro = {
   closed:'Cari WO yang sudah ditutup berdasarkan tahun penutupan.',report:'Tampilkan WO berdasarkan tanggal pembuatan dan unduh sebagai CSV.',
 };
 function grid() {
-  const reportFilter = periodScreens.includes(screen) ? '<label>Periode <input id="screen-period" type="month" value="'+E(period)+'"></label>' : screen==='report' ? `<form class="report-filter" id="range-form">${dateField('from','Dari tanggal',from,false)}${dateField('until','Sampai tanggal',until,false)}<button class="button primary">Tampilkan</button></form>` : screen==='closed' ? `<form class="report-filter" id="year-form"><label>Tahun penutupan <select id="year" name="year">${[...new Set([tonight().slice(-4),year,...db.orders.flatMap(o=>o.closing?[o.closing.closeDate.slice(-4)]:[])])].sort().reverse().map(y=>`<option${y===year?' selected':''}>${E(y)}</option>`).join('')}</select></label><button class="button primary">Tampilkan</button></form>` : '';
+  const reportFilter = screen==='handover-report'?`<form class="report-filter" id="str-form"><label>Tower<select name="tower"><option value="">Semua</option>${['Queen','Prince'].map(t=>'<option '+(tower===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>${dateField('from','STR dari',operations.dateLabel(strFrom),false)}${dateField('until','STR sampai',operations.dateLabel(strTo),false)}<button class="button primary">Tampilkan</button></form>`:periodScreens.includes(screen) ? '<label>Periode <input id="screen-period" type="month" value="'+E(period)+'"></label>' : screen==='report' ? `<form class="report-filter" id="range-form">${dateField('from','Dari tanggal',from,false)}${dateField('until','Sampai tanggal',until,false)}<button class="button primary">Tampilkan</button></form>` : screen==='closed' ? `<form class="report-filter" id="year-form"><label>Tahun penutupan <select id="year" name="year">${[...new Set([tonight().slice(-4),year,...db.orders.flatMap(o=>o.closing?[o.closing.closeDate.slice(-4)]:[])])].sort().reverse().map(y=>`<option${y===year?' selected':''}>${E(y)}</option>`).join('')}</select></label><button class="button primary">Tampilkan</button></form>` : '';
   const pager = pagerControls();
   const label = ['items','unit-rates','utility-rates'].includes(screen)?'MASTER DATA':screen==='hk-contracts'?'HOUSEKEEPING':
     tenancy.some(([id])=>id===screen)?'TENANCY MANAGEMENT':[...ar,...debtor].some(([id])=>id===screen)?'FINANCE':
     screen in operationsScreens?'SERAH TERIMA UNIT':'CUSTOMER SERVICES';
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${screenIntro[screen]||screenHints[screen]||''}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="Unit, nama, TR atau WO" value="${E(quick)}"></label>${reportFilter}<span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${screenIntro[screen]||screenHints[screen]||''}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="Unit, nama, TR atau WO" value="${E(quick)}"></label>${reportFilter}${focusQueue?'<strong class="queue-label">'+E(queues(user.role)[focusQueue].title)+'</strong>':''}<button type="button" data-screen="${E(screen)}">Hapus filter</button><span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
 }
 const pagerControls=()=>`<div class="pager"><label>Baris <select id="size" aria-label="Ukuran halaman">${[10,25,50,100,150,250].map(n=>`<option${n===size?' selected':''}>${n}</option>`).join('')}</select></label><button type="button" data-action="first" aria-label="Halaman pertama">«</button><button type="button" data-action="prev" aria-label="Halaman sebelumnya">‹</button><span id="page-info"></span><button type="button" data-action="next" aria-label="Halaman berikutnya">›</button><button type="button" data-action="last" aria-label="Halaman terakhir">»</button></div>`;
-const filtered = () => getRows().filter(r=>searchRow(r)&&columns().every((c,i)=>String(c.value(r)??'').toLowerCase().includes((filters[i]??'').toLowerCase())));
+function filtered(){
+  const focus=queues(user.role)[focusQueue], cols=columns();
+  return getRows().filter(r=>(!focus||focus.match(r))&&
+    (screen!=='handover-report'||((!tower||r.tower===tower)&&(!strFrom||r.strDate>=strFrom)&&(!strTo||r.strDate&&r.strDate<=strTo)))&&
+    searchRow(r)&&cols.every((c,i)=>String(c.value(r)??'').toLowerCase().includes((filters[i]??'').toLowerCase())));
+}
 function searchRow(row) {
  if (!quick) return true;
  if (screen==='lot-master'||screen.startsWith('handover')) return operations.unitSearch(row,quick);
@@ -174,7 +185,7 @@ const inlineActions=()=>screen==='open'&&allows('create-wo');
 const workAction=(order,action,label)=>screen==='wo'&&allows(action,order)
   ? `<button type="button" class="button row-action row-cell-button" data-action="row-${action}" data-row-id="${E(order.id)}">${E(label||'—')}</button>`
   : E(label||'—');
-const rowActionButtons = r => [['to-eng','WO TO ENG'],['to-cs','WO TO CS'],['create-wo','BUAT WO']]
+const rowActionButtons = r => r.woId?woLink(r):[['to-eng','WO TO ENG'],['to-cs','WO TO CS'],['create-wo','BUAT WO']]
   .map(([id,label]) => `<button type="button" class="button row-action" data-action="${id}" data-row-id="${E(r.id)}">${E(label)}</button>`).join('');
 function rows() {
   const target=document.querySelector('#rows');
@@ -212,27 +223,32 @@ function practicePage(){
   const completed=guide.steps.filter(s=>s.done||s.checked).length;
   return `<section class="panel"><div class="panel-title practice-heading"><div><div class="section-kicker">PANDUAN LATIHAN</div>
     <h1>${E(guide.title)}</h1><p>${E(guide.priority)}</p></div><span class="table-count">${completed} dari ${guide.steps.length} langkah</span></div>
-    <div class="practice-intro"><p>Mulai dari langkah pertama atau pilih kasus yang ingin dicoba. Tugas yang tersimpan akan ditandai otomatis. Tandai sendiri langkah yang hanya perlu diperiksa.</p>
+    <div class="practice-intro"><p>Kasus Q7A dimulai di Customer Service, lalu Engineering dan Finance. Kembali ke Panduan Latihan untuk berpindah peran di tab ini. Data latihan terpisah dari ruang bersama.</p>
     <div class="practice-roles" aria-label="Peran latihan">${practiceUsers.map(u=>`<button type="button" class="button" data-action="login-${u.role}" aria-pressed="${user.role===u.role}">${E(u.label)}</button>`).join('')}</div></div>
-    <ol class="practice-list">${guide.steps.map(s=>`<li><div><h2>${E(s.title)}</h2>
+    <ol class="practice-list">${guide.steps.map(s=>`<li class="${s.id.startsWith('alur-')?'linked':''}"><div><h2>${E(s.title)}</h2>
       ${s.query?`<p class="practice-ref">${E(s.query)}</p>`:''}<p>${E(s.detail)}</p></div>
-      <div class="practice-step-actions"><button type="button" class="button primary" data-practice-step="${E(s.id)}">Buka ${E(titleFor[s.screen])}</button>
-      ${s.done?'<span class="status done">✓ Selesai</span>':`<label class="check-option practice-check"><input type="checkbox" data-practice-check="${E(s.id)}" ${s.checked?'checked':''}> Tandai selesai</label>`}</div>
+      <div class="practice-step-actions"><button type="button" class="button primary" ${s.blocked?'disabled':''} data-practice-step="${E(s.id)}">Buka ${E(titleFor[s.screen])}</button>
+      ${s.done?'<span class="status done">✓ Selesai</span>':s.blocked?'<small>Menunggu langkah sebelumnya</small>':s.id.startsWith('alur-')&&!['alur-unit','alur-saldo'].includes(s.id)?'<small>Otomatis saat tersimpan</small>':`<label class="check-option practice-check"><input type="checkbox" data-practice-check="${E(s.id)}" ${s.checked?'checked':''}> Tandai selesai</label>`}</div>
     </li>`).join('')}</ol></section>`;
 }
 function home() {
   if(practiceMode&&user.role==='hk') return practicePage();
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">RINGKASAN PROYEK</div><h1>Home</h1><p>Manhattan Condominium Medan · data simulasi</p><label class="home-search">Cari Unit / Penghuni <input type="search" id="home-search" placeholder="Q 7A, Queen, atau nama"><span id="home-results" aria-live="polite"></span></label></div><span class="table-count">1 proyek</span></div><div class="stats-grid"><div class="stat"><span>Unit Sudah STR</span><strong>${db.units.filter(u=>u.str).length}</strong></div><div class="stat"><span>WO Pending</span><strong>${pending().length}</strong></div></div><div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="status-grid">${d.statuses.map(s=>`<button type="button" class="status-card" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${badge(s)}<strong>${db.requests.filter(r=>r.status===s).length}</strong></button>`).join('')}</div></section>`;
+  const roleName={master:'Ringkasan GM',cs:'Customer Service',eng:'Engineering',fin:'Finance'}[user.role];
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">HOME · ${E(tonight())}</div><h1>${E(roleName)}</h1><p>Pilih angka untuk membuka daftar terkait.</p></div>
+  <label class="home-search">Cari Unit / Penghuni <input type="search" id="home-search" placeholder="Q 7A, Queen, atau nama"><span id="home-results" aria-live="polite"></span></label></div>
+  ${deskSummary(db,user.role,period,operationsScreens,E)}<div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="status-grid">${d.statuses.map(s=>`<button type="button" class="status-card" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${badge(s)}<strong>${db.requests.filter(r=>r.status===s).length}</strong></button>`).join('')}</div></section>`;
 }
 function render() {
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2</div><h1>Masuk ke demo</h1><p>Pilih peran untuk mencoba alur kerja dengan data simulasi. Tidak memerlukan kata sandi.</p><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'→',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.5</div><h1>Masuk ke demo</h1><p>Gunakan data fiktif saja. Pilih Master untuk ringkasan GM atau mulai latihan Q7A dengan kasus kebocoran dari laporan hingga pembayaran.</p><div class="login-actions">${practiceMode?'':btn('start-case','Mulai latihan Q7A','','primary')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
   shell(screen==='practice'&&practiceMode?practicePage():screen==='home'?home():screen in toolbarFor||screen in operationsScreens?grid():`<section class="panel"><div class="panel-title"><h1>${E(titleFor[screen])}</h1></div><div class="notice"><strong>Belum tersedia dalam demo ini.</strong><p>Fokus draft ini adalah alur laporan penghuni sampai Work Order ditutup. Buka menu Customer Services untuk mencoba.</p></div></section>`);
   rows();
 }
-function go(id,status) {
+function go(id,status,queue='') {
   if(id==='practice'&&!(practiceMode&&user)) return;
   if(id!=='practice'&&!Object.hasOwn(titleFor,id)) return;
   if(user&&!canOpen(user.role,id)) return;
+  focusQueue=queues(user?.role)[queue]?.screen===id?queue:'';
+  tower=strFrom=strTo='';
   screen=id; filters={}; quick=''; selected=''; message=''; page=1; practiceLot='';
   if(status) filters[columns().findIndex(c=>c.label==='Status')]=status;
   render();
@@ -276,9 +292,13 @@ function modal(title, body, submit, label='Simpan') {
       }
       await submit(values,f);
     }catch(err){
-      if(err.status!==409) db=operations.upgrade(JSON.parse(snapshot));
+      if(err.status===409){ dialog.close(); message=err.message;isError=true;render();return; }
+      // Operation callbacks retain the workspace object when a user retries a form.
+      const original=operations.upgrade(JSON.parse(snapshot));
+      for(const k of Object.keys(db))if(!(k in original))delete db[k];
+      Object.assign(db,original);
       const el=dialog.querySelector('#form-error');
-      if(el){el.textContent=err.name==='QuotaExceededError'?'Penyimpanan demo penuh. Gunakan berkas lebih kecil.':err.message;el.hidden=false;}
+      if(el){el.textContent=err.name==='QuotaExceededError'?'Penyimpanan demo penuh. Gunakan berkas lebih kecil.':err.message;el.hidden=false;el.scrollIntoView({block:'nearest'});}
     }finally{button.disabled=false;}
   });
 }
@@ -331,10 +351,12 @@ function practicePrompt(action){
 }
 function navigatePractice(id){
   const step=practiceGuide(db,user.role).steps.find(s=>s.id===id);
-  if(!step) return;
-  period=step.period;
+  if(!step||step.blocked) return;
+  period=step.period;if(step.screen==='closed')year=period.slice(0,4);
   go(step.screen);
   quick=step.query;
+  const matches=filtered();
+  if(matches.length===1) selected=tableId(matches[0]);
   practiceLot=db.units.some(u=>u.lot===quick)?quick:'';
   if(document.querySelector('#smart-search')) document.querySelector('#smart-search').value=quick;
   rows();
@@ -359,6 +381,13 @@ async function saveChanges(){
 }
 async function finish(text) {
   await saveChanges();
+  // Follow the updated record if it left a filtered queue during the action.
+  if(screen==='open'&&selected&&!filtered().some(r=>r.id===selected)){
+    filters={};quick=selected;focusQueue='';page=1;
+  }
+  if(['ipl','we'].includes(screen)&&(focusQueue||Object.values(filters).some(Boolean))&&/draft|draf|generate|post|rekonsiliasi|invoice terbit/i.test(text)){
+    const lot=current()?.lot;focusQueue='';filters={};if(lot)quick=lot;page=1;
+  }
   dialog.close(); message=text;isError=false;render();
 }
 async function refreshRoom(){
@@ -402,29 +431,52 @@ function roomDialog(){
 }
 
 function requestInput() {
-  modal('Input Tenant Request',dateField('date','Tgl Laporan',tonight())+lot()+input('name','Nama Pelapor','',{required:true})+
+  modal('Input Tenant Request',dateField('date','Tgl Laporan',tonight())+lot()+'<p id="str-notice" class="wide notice" hidden></p>'+input('name','Nama Pelapor','',{required:true})+
     select('reporter','Status Pelapor',options(['Pemilik','Penyewa']))+input('agent','Nama Sales / Agent')+
     select('category','Kategori Laporan',options(d.categories.map(c=>c.name)))+select('via','Pelaporan Via',options(d.channels))+
     textarea('description','Isi Laporan')+field('letter','Bersurat?','<input type="checkbox" name="letter">')+file('attachment','Lampiran'),v=>{
       v.lot=v.lot.toUpperCase().trim();v.letter=!!v.letter;
-      const r=d.addRequest(db,v);selected=r.id;return finish(`Laporan ${r.id} tercatat sebagai Pesan Diterima.`);
+      const r=d.addRequest(db,v);selected=r.id;page=1;return finish(`Laporan ${r.id} tercatat sebagai Pesan Diterima.`);
   });
+  const notice=dialog.querySelector('#str-notice');
+  dialog.querySelector('[name=lot]').oninput=e=>{
+    const u=db.units.find(x=>operations.normalizeCode(x.lot)===operations.normalizeCode(e.target.value));
+    notice.hidden=!u;
+    if(u)notice.textContent=u.str?'Sudah STR · CS menangani laporan ini.':'Belum STR · koordinasikan laporan ini dengan Developer/CR.';
+  };
 }
 const detail = (label,val) => `<div class="field"><span>${E(label)}</span><div>${E(val==null||val===''?'—':val)}</div></div>`;
 function requestView(r) {
   modal(`Tenant Request ${r.id}`,reqCols.map(c=>detail(c.label,c.value(r))).join('')+
-    `<div class="field wide"><span>Unduh lampiran</span><div>${attach(r.attachment)}</div></div>`);
+    `<div class="field wide"><span>Unduh lampiran</span><div>${attach(r.attachment)}</div></div>`+requestHistory(r));
+}
+function requestHistory(r){
+  const o=db.orders.find(w=>w.id===r.woId), c=o?.closing;
+  if(!o) return '<div class="notice wide">'+E(requestStep(r))+(r.dept?' · Belum ada WO untuk '+E(r.dept)+'.':'')+'</div>';
+  return '<h3 class="wide">Riwayat pekerjaan · '+woLink(r)+'</h3>'+detail('Departemen',o.dept)+detail('Penugasan',o.staff.join(', ')||'Belum ada petugas')+
+    (o.replies||[]).map(msg=>'<div class="notice wide"><b>'+E(msg.by)+' · '+E(msg.date)+'</b><p>'+E(msg.text)+'</p>'+attach(msg.attachment)+'</div>').join('')+
+    (c?detail('Tindakan',c.action)+detail('Waktu selesai',c.closeDate+' '+c.closeTime)+
+      '<div class="wide">Sebelum · '+attach(c.beforePhoto)+'<br>Sesudah · '+attach(c.photo)+'</div>':detail('Estimasi',o.estimated));
+}
+function openLinkedWO(id){
+  const o=db.orders.find(w=>w.id===id);
+  if(!o||!canOpen(user.role,'wo'))return;
+  if(dialog.open) dialog.close();
+  if(o.closing) year=o.closing.closeDate.slice(-4);
+  go(o.closing?'closed':'wo');quick=selected=o.id;render();
+  if(o.closing) woView(o);
+
 }
 function verify(r){
   modal(`Verifikasi ${r.id}`,dateField('date','Tgl Verifikasi',tonight())+input('by','Diverifikasi Oleh',user.name,{attrs:'readonly'}),v=>{
-    d.verifyRequest(db,r.id,v);return finish(`${r.id} sudah diverifikasi: Dalam Pengecekan.`);
+    d.verifyRequest(db,r.id,v);return finish(`${r.id} sudah diverifikasi. Pilih WO TO ENG atau WO TO CS, kemudian BUAT WO.`);
   });
 }
 async function route(r,dept) {
   const before=structuredClone(db);
   try {
     d.routeRequest(db,r.id,dept);
-    await finish(`${r.id} diteruskan ke ${dept}: Dalam Proses.`);
+    await finish(`${r.id} diteruskan ke ${dept} · CS masih perlu memilih BUAT WO agar pekerjaan masuk antrean.`);
   } catch (err) {
     if(err.status!==409) db=before;
     inform(err.message,true);
@@ -438,7 +490,7 @@ async function requestRowAction(action,id) {
   const before=structuredClone(db);
   try {
     d.routeRequest(db,id,action==='to-eng'?'Engineering':'CS');
-    await finish(`${id} diteruskan ke ${action==='to-eng'?'Engineering':'CS'}: Dalam Proses.`);
+    await finish(`${id} diteruskan ke ${action==='to-eng'?'Engineering':'CS'} · CS masih perlu memilih BUAT WO agar pekerjaan masuk antrean.`);
   } catch (err) {
     if(err.status!==409) db=before;
     inform(err.message,true);
@@ -566,12 +618,22 @@ function cancelLine(o,line) {
 }
 function closing(o) {
   modal(`Tutup Work Order · ${o.id}`,detail('No. WO',o.id)+detail('Tanggal WO',o.date)+
-    dateField('startDate','Tgl Mulai',o.date)+input('startTime','Jam Mulai','08:00',{type:'time',required:true})+
+    dateField('startDate','Tgl Mulai',o.date)+input('startTime','Jam Mulai',o.date===tonight()&&d.timeJakarta()<'08:00'?'00:00':'08:00',{type:'time',required:true})+
     dateField('closeDate','Tgl Penutupan',tonight())+input('closeTime','Jam Penutupan',d.timeJakarta(),{type:'time',required:true})+
     input('by','Ditangani Oleh',user.name,{attrs:'readonly'})+textarea('action','Tindakan yang Dilakukan','',true)+file('beforePhoto','Foto sebelum pekerjaan','image/*')+
     file('photo','Foto setelah pekerjaan','image/*')+
+    (practiceMode&&o.type==='EX'?'<label class="check-option wide"><input type="checkbox" name="sample"> Gunakan bukti simulasi untuk latihan tanpa mengunggah foto.</label>':'')+
     '<label class="check-option wide"><input type="checkbox" name="signed" required> Saya memeriksa pekerjaan dan menandatangani penutupan.</label>',v=>{
+      if(practiceMode&&v.sample){
+        v.beforePhoto??={name:'Simulasi sebelum pekerjaan · tanpa foto'};
+        v.photo??={name:'Simulasi sesudah pekerjaan · tanpa foto'};
+      }
       if(o.type==='EX'&&(!v.beforePhoto||!v.photo)) throw Error('Lengkapi foto sebelum dan sesudah untuk WO penghuni.');
+    if(practiceMode&&o.requestId===db.practice.cases.request){
+      if(o.dept!=='Engineering')throw Error('Ubah departemen ke Engineering untuk kasus Q7A.');
+      if(!o.staff.length)throw Error('Tetapkan petugas untuk kasus Q7A terlebih dahulu.');
+      if(!o.lines.some(l=>!l.removed&&l.code==='SIM-WASTAFEL'&&d.isBillable(o,l)))throw Error('Masukkan Perbaikan wastafel (latihan) pada Item & Service dan centang Tagihkan ke pemilik.');
+    }
     d.closeWO(db,o.id,v);selected='';return finish(`WO ${o.id} ditutup.${o.requestId?` Laporan ${o.requestId} berstatus Selesai.`:''}`);
     });
 }
@@ -589,7 +651,7 @@ function print(o,completion=false) {
     const c=o.closing;
     const photos=[['Sebelum',c.beforePhoto],['Sesudah',c.photo]].map(([label,f])=>
       safeAttachment(f)&&f.data.startsWith('data:image/')?`<figure><img src="${E(f.data)}" alt="${label}"><figcaption>${label}</figcaption></figure>`:'').join('');
-    sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>LAPORAN PENUTUPAN · ${practiceMode?'MODE LATIHAN':'DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('Unit',o.lot)+detail('Mulai kerja',c.startDate+' '+c.startTime)+detail('Penutupan',c.closeDate+' '+c.closeTime)+detail('Durasi',d.duration(o).text)+detail('Petugas',c.by)+detail('Tanda tangan',c.signedAt?c.by:'')}</div><h3>Tindakan</h3><p>${E(c.action)}</p><div class="print-photos">${photos}</div>`;
+    sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>LAPORAN PENUTUPAN · ${practiceMode?'MODE LATIHAN':'DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('Unit',o.lot)+detail('Mulai kerja',c.startDate+' '+c.startTime)+detail('Penutupan',c.closeDate+' '+c.closeTime)+detail('Durasi',d.duration(o).text)+detail('Petugas',c.by)+detail('Tanda tangan',c.signedAt?c.by:'')}</div><h3>Tindakan</h3><p>${E(c.action)}</p><div class="print-photos">${photos||'<p>Bukti foto tidak tersedia.</p>'}</div>`;
   }
   showPrint(sheet);
 }
@@ -622,9 +684,12 @@ function exportCsv(){
   download((practiceMode?'latihan-':'')+name,stringifyCSV(csvRows([...sourceColumns(),...(csvExtras[screen]||[])],filtered())));
 }
 const handleOperation = operationHandler({modal,input,dateField,select,options,textarea,lot,file,detail,field,E,today:tonight,dialog,
- model:operations,currency:d.money,download,printInvoice,replaceState:v=>{db=v;}});
+ model:operations,currency:d.money,download,printInvoice,showPrint,
+ openInvoice:i=>{dialog.close();period=i.period;go('debtor');quick=i.id;selected=i.id;render();},replaceState:v=>{db=v;}});
 
 app.addEventListener('click', e=>{
+  const linked=e.target.closest('[data-open-wo]');
+  if(linked){openLinkedWO(linked.dataset.openWo);return;}
   const jump=e.target.closest('[data-practice-step]');
   if(jump&&practiceMode&&user){navigatePractice(jump.dataset.practiceStep);return;}
   const pickedUnit=e.target.closest('[data-home-lot]');
@@ -661,7 +726,7 @@ app.addEventListener('click', e=>{
     return;
   }
   app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
-  if(nav){go(nav.dataset.screen,nav.dataset.statusFilter);return;}
+  if(nav){go(nav.dataset.screen,nav.dataset.statusFilter,nav.dataset.queue);return;}
   if(row){selectRow(row);return;}
   if(!action)return;
   if(persisting){inform('Sedang menyimpan ruang. Coba lagi sesaat.',true);return;}
@@ -669,6 +734,9 @@ app.addEventListener('click', e=>{
     const toggle=e.target.closest('.menu-toggle');
     toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
     return;
+  }
+  if(action==='start-case'&&!practiceMode){
+    user=practiceUsers.find(u=>u.role==='cs');practicePrompt('practice-enter');return;
   }
   if(action.startsWith('login-')){
     const role=action.slice(6);
@@ -702,7 +770,11 @@ app.addEventListener('click', e=>{
   if(action==='wo-add'){orderForm();return;}
   if(action==='export'||action==='export-grid'){exportCsv();return;}
   if(!rowScreens.has(screen)||action==='import-csv'||action==='template-csv'){
-    try {handleOperation(action,current(),{db,period,screen,actor:user.name,role:user.role,finish,practiceLot});}
+    try {
+      if(['handover-view','print-handover','print-invite','print-handover-report'].includes(action))
+        return handleHandover(action,current(),{E,detail,modal,filtered,showPrint,role:user.role});
+      handleOperation(action,current(),{db,period,screen,actor:user.name,role:user.role,finish,practiceLot,visibleRows:filtered()});
+    }
     catch(error){inform(error.message,true);}
     return;
   }
@@ -763,6 +835,12 @@ app.addEventListener('submit',e=>{
     year=e.target.elements.year.value;page=1;selected='';rows();
     return;
   }
+  if(e.target.id==='str-form'){
+    e.preventDefault();
+    const f=new FormData(e.target), lo=d.dateKey(f.get('from')),hi=d.dateKey(f.get('until'));
+    if((f.get('from')&&!lo)||(f.get('until')&&!hi)||(lo&&hi&&hi<lo)){inform('Periksa rentang tanggal STR.',true);return;}
+    tower=f.get('tower');strFrom=lo;strTo=hi;page=1;message='';rows();return;
+  }
   if(e.target.id!=='range-form')return;
   e.preventDefault();
   const params=new FormData(e.target), f=params.get('from').trim(), u=params.get('until').trim();
@@ -771,7 +849,10 @@ app.addEventListener('submit',e=>{
   if(lo&&hi&&lo>hi){inform('Tanggal awal tidak boleh melebihi tanggal akhir.',true);return;}
   from=f;until=u;message='';page=1;selected='';rows();
 });
-dialog.addEventListener('click', e=>{if(e.target.closest('[data-dialog="cancel"]'))dialog.close();});
+dialog.addEventListener('click', e=>{
+  const linked=e.target.closest('[data-open-wo]');
+  if(linked){openLinkedWO(linked.dataset.openWo);return;}
+  if(e.target.closest('[data-dialog="cancel"]'))dialog.close();});
 function maskDateInput(target) {
   const raw=target.value;
   const selStart=target.selectionStart ?? raw.length;

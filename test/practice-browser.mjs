@@ -28,7 +28,7 @@ try{
     await page.locator('#dialog button[type=submit]').click();
     await page.locator('#dialog').waitFor({state:'hidden'});
   };
-  const state=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('manhattan-pms2-practice-v1')));
+  const state=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('manhattan-pms2-practice-v25')));
   const readRegular=()=>page.evaluate(()=>localStorage.getItem('manhattan-pms2-demo-data-v1'));
   const row=lot=>page.locator('tbody tr[data-id]').filter({hasText:lot}).first();
   await page.goto(url);
@@ -58,6 +58,10 @@ try{
   await step('issue');
   await row(cases.ready).filter({hasText:'Siap'}).waitFor();
   await action('issue-month');
+  await page.locator('#dialog input[name=units][value="'+cases.ready+'"]').check();
+  await save();
+  assert.ok((await state()).drafts.some(d=>d.lot===cases.ready));
+  await action('post-month');
   await page.locator('#dialog input[name=units][value="'+cases.ready+'"]').check();
   await save();
   assert.ok((await state()).invoices.some(i=>i.lot===cases.ready&&i.period===first.practice.period));

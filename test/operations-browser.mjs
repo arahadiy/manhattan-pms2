@@ -76,6 +76,9 @@ try{
  await action(finance,'issue-month');
  await finance.locator('#dialog [data-toggle-batch]').check();
  await save(finance);
+ await action(finance,'post-month');
+ await finance.locator('#dialog [data-toggle-batch]').check();
+ await save(finance);
  await menu(finance,'Debtor','debtor');
  await row(finance,'Penyewa Browser QA').click();
  await action(finance,'pay-invoice');

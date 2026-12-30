@@ -1,4 +1,10 @@
-# Manhattan PMS v2
+# Manhattan PMS v2.5
+
+Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
+
+- Draf IPL/SF dan WE dipakai bersama agar tagihan bulanan tidak terbit dua kali. Post menghasilkan MC dan, jika ada layanan, OT terpisah. Jika data berubah, tarik draf dan Generate ulang.
+- Klaim prabayar STR menahan penerbitan sampai Finance menghubungkannya ke kredit IPL terverifikasi atau mendokumentasikan ketiadaan kredit. Rekonsiliasi SF terpisah harus selesai sebelum melanjutkan. Beban tetap dan PJU berupa nominal bulanan opsional, awal Rp0.
+- Statement of Account mengelompokkan invoice lintas periode berdasarkan unit, nama debitur dan peran. Virtual Account hanya untuk latihan. Hasil cetak masih contoh.
 
 **PMS2 adalah demo Tenant Request, Work Order, tenancy, serah terima, Housekeeping, meter dan penagihan bulanan Manhattan. Gunakan data fiktif.**
 
@@ -26,9 +32,9 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, 
 - **Tenancy Management.** Gunakan Lot Master untuk mencari 308 kode unit Queen/Prince, mengisi pemilik demo, dan mencatat penghuni atau penyewa. Active Tenant menyediakan tindakan profil, keluarga, Terminate Lot dengan alasan, dan Handover. Form penyewa dapat menghitung akhir sewa dari jumlah bulan. Cari misalnya `Q 7A`, `Q-7A`, atau nomor lantai. Empat kode unit lama tetap tersedia untuk catatan demo yang sudah ada.
 - **Serah Terima.** Pilih unit untuk mencatat hingga tiga undangan. Lengkapi checklist dan nama pemilik sebelum menyelesaikan STR.
 - **Engineering.** Pilih Pembacaan Meter, masukkan periode, meter awal/akhir, dan foto demo jika tersedia. Gunakan Koreksi untuk periode yang sudah dicatat. Periksa penanda pemakaian sebelum Finance menerbitkan tagihan.
-- **Finance.** Pilih periode Penagihan Bulanan, tinjau unit siap, terbitkan, lalu catat pembayaran melalui Debtor Account. Tagihan MC mengikuti penyewa yang berlaku untuk periode itu, IPL break dan kredit IPL. Invoice OT menagih pemilik berdasarkan katalog layanan. Bukti pembayaran dan data bank asli tidak digunakan dalam demo.
+- **Finance.** Di Generate Invoices IPL SF atau Generate Invoice WE, gunakan View, Generate, Undo Generate bila perlu, lalu Post. Catat pembayaran di Daftar Invoice. Buka Debtor Account untuk mutasi lintas bulan. Tagihan MC mengikuti penyewa yang berlaku untuk periode itu, IPL break dan kredit IPL. Invoice OT menagih pemilik berdasarkan katalog layanan. Bukti pembayaran dan data bank asli tidak digunakan dalam demo.
 - **Master Data.** Master dapat menyimpan satu harga untuk semua unit atau lima harga menurut kelompok tipe. IPL & SF per Unit menampilkan 308 unit dengan filter dan perubahan tarif bertanggal efektif per unit atau untuk semua unit. Invoice terbit menyimpan nilai saat diterbitkan.
-- **Housekeeping.** Kontrak memilih paket mingguan atau bulanan yang aktif dari Master Data. Kuota dan harga sesuai unit disalin ketika kontrak disimpan. Penagihan kontrak otomatis belum tersedia.
+- **Housekeeping.** Kontrak memilih paket mingguan atau bulanan yang aktif dari Master Data. Kuota dan harga sesuai unit disalin ketika kontrak disimpan. Siklus kontrak menghasilkan biaya OT saat penagihan.
 - **CSV.** Mulai dari Template CSV di Item Master, Lot Master, Active Tenant, atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
 - **Sinkronisasi.** Pilih Sinkronisasi untuk membuat ruang demo atau memasukkan kode yang sudah dibagikan. Peserta yang memegang kode dapat mengakses data ruang tersebut. Versi perubahan mencegah perangkat menimpa perubahan satu sama lain. Di server lokal ruang hanya bertahan selama proses server berjalan. Hosting menggunakan penyimpanan terpisah milik PMS2.
 

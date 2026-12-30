@@ -29,6 +29,7 @@ const assetTypes = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'text/css; charset=utf-8'],
   ['/app.mjs', 'text/javascript; charset=utf-8'],
+  ['/desk.mjs', 'text/javascript; charset=utf-8'],
   ['/domain.mjs', 'text/javascript; charset=utf-8'],
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],
   ['/operations.mjs', 'text/javascript; charset=utf-8'],
@@ -38,8 +39,8 @@ const assetTypes = new Map([
   ['/sync.mjs', 'text/javascript; charset=utf-8'],
 ]);
 
-const port = Number(process.env.PORT ?? 4173);
-const host = '127.0.0.1';
+const port = Number(process.argv.includes("--port")?process.argv[process.argv.indexOf("--port")+1]:process.env.PORT ?? 4173);
+const host = "127.0.0.1";
 const root = fileURLToPath(new URL('.', import.meta.url));
 const securityHeaders = {
   'Cache-Control': 'no-store',

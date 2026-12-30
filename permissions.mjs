@@ -17,7 +17,7 @@ const screenRoles=table([
   [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
   [['eng'],['handover-list']],
   [['eng','fin','master'],['meters','ipl','we']],
-  [finance,['debtor','payments','credit-notes','charges','credits']],
+  [finance,['accounts','debtor','payments','credit-notes','charges','credits']],
   [housekeeping,['hk-contracts']],
   [master,['unit-rates','utility-rates']],
 ]);
@@ -33,7 +33,10 @@ const actionRoles=table([
   [master,['item-add','item-edit','type-add','type-edit','type-archive','rate-save','rates-all','utility-save','utility-archive']],
   [meters,['meter-add','meter-edit','meter-confirm']],
   [['eng','fin','master'],['meter-photos']],
-  [finance,['issue-month','service-add','charge-void','break-save','credit-save','credit-void','view-invoice','print-invoice',
+  [['eng','fin','master'],['view-month']],
+  [['cs','master','fin','eng'],['handover-view']],
+  [['cs','fin','master'],['print-handover','print-invite','print-handover-report']],
+  [finance,['view-statement','print-statement','account-va','undo-month','post-month','verify-str','issue-month','service-add','charge-void','break-save','credit-save','credit-void','view-invoice','print-invoice',
     'pay-invoice','invoice-void','credit-note','credit-note-void','payment-reverse']],
   [housekeeping,['contract-add','contract-end','contract-void']],
 ]);

@@ -39,14 +39,20 @@ export function createPractice(seed,now=new Date()) {
   const agedMonth=shiftMonth(billPeriod,-2);
   const month=o.monthBounds(billPeriod);
   const db=o.upgrade({units:[],requests:[],orders:[],items:[]});
-  const picked=['Queen','Prince'].flatMap(tower=>sample(db.units.filter(u=>u.tower===tower),10,random));
+  // The old invoices need a real, effective practice rate of their own.
+  if(!o.utilityRateFor(db,agedMonth)){
+    o.saveUtilityRate(db,{period:agedMonth,electricity:1870,water:7150,ppn:0},actor);
+  }
+  const anchor=o.lotOf(db,'Q7A');
+  const picked=[anchor,...sample(db.units.filter(u=>u.tower==='Queen'&&u!==anchor),9,random),
+    ...sample(db.units.filter(u=>u.tower==='Prince'),10,random)];
   const name=()=>'Latihan '+given[random(given.length)]+' '+family[random(family.length)];
   const dayOffset=(min,spread)=>d.addDays(today,-(min+random(spread)));
   for (const [i,unit] of picked.entries()) {
     o.saveUnit(db,{lot:unit.lot,owner:name(),status:i%3===0?'Furnished ready':'Standard ready',legal:i%4===0?'AJB':'PPJB'},actor);
     o.savePerson(db,{lot:unit.lot,kind:'Pemilik',name:unit.name,start:agedMonth+'-01'},actor);
     if(i!==1&&i!==14){
-      o.saveHandover(db,{lot:unit.lot,checks:o.handoverChecks,complete:true,completed:dayOffset(15,15)},actor);
+      o.saveHandover(db,{lot:unit.lot,checks:o.handoverChecks,complete:true,completed:dayOffset(15,15),...(i===15?{paidDate:d.addDays(today,-1),paidPeriod:billPeriod,advanceMonths:3}:{})},actor);
     }
   }
   const cases={
@@ -62,6 +68,9 @@ export function createPractice(seed,now=new Date()) {
   o.saveBreak(db,{lot:cases.promo,from:month.start,until:billPeriod+'-12'},actor);
   o.saveCredit(db,{lot:cases.credit,start:billPeriod,end:shiftMonth(billPeriod,2),amount:450000+random(20)*10000,reference:'SIM-IPL-001'},actor);
 
+  const claim=picked[15];
+  cases.prepaid=claim.lot;
+  cases.prepaidAmount=Math.round(claim.area*o.rateFor(db,claim.lot,billPeriod).ipl)*3;
   const catalogue=[
     {code:'SIM-LAUNDRY',description:'Laundry (latihan)',price:10000+random(6)*1000,quantityUnit:'kg'},
     {code:'SIM-CLEAN',description:'Cleaning unit (latihan)',price:90000+random(8)*5000,quantityUnit:'kali',group:'Cleaning'},
@@ -70,6 +79,7 @@ export function createPractice(seed,now=new Date()) {
     {code:'SIM-GALON',description:'Aqua galon (latihan)',price:20000+random(5)*1000,quantityUnit:'galon'},
   ];
   for (const item of catalogue) d.saveItem(db,item);
+  d.saveItem(db,{code:'SIM-WASTAFEL',description:'Perbaikan wastafel (latihan)',price:45000,quantityUnit:'kali'});
   for(const unit of [picked[8],picked[19]]){
     o.saveContract(db,{lot:unit.lot,code:unit.tower==='Queen'?'HK-MINGGU':'HK-BULAN',start:beforeMonth+'-01',end:o.monthBounds(shiftMonth(billPeriod,1)).end},actor);
   }
@@ -105,11 +115,12 @@ export function createPractice(seed,now=new Date()) {
   cases.payment=existingBill.id;
 
   for(const [i,unit] of picked.slice(0,15).entries()){
-    const [category,subCategory,description]=examples[random(examples.length)];
+    const [category,subCategory,description]=examples[i===0?0:random(examples.length)];
     const day=dayOffset(1,12);
     const req=d.addRequest(db,{date:day,lot:unit.lot,name:unit.name,reporter:'Pemilik',category,
-      description,via:d.channels[random(d.channels.length)]});
+      description,via:i===0?'WhatsApp':d.channels[random(d.channels.length)]});
     if(i===0) cases.request=req.id;
+    if(i===4) cases.otherRequest=req.id;
     if(i===0||i===4||i===14) continue;
     d.verifyRequest(db,req.id,{date:day,by:actor});
     if(i===1||i===6) continue;
@@ -134,22 +145,75 @@ export function createPractice(seed,now=new Date()) {
 const departments={
   cs:{title:'Tenant Relations / Customer Service',priority:'Pastikan unit, identitas pelapor, status STR dan tindak lanjut tercatat. Keluhan untuk Engineering diteruskan setelah verifikasi.'},
   eng:{title:'Engineering / SPV',priority:'Cocokkan meter awal dan akhir dengan foto, satuan, dan periode. Selesaikan catatan meter paling lambat tanggal 20. Simpan bukti sebelum dan sesudah pekerjaan.'},
-  fin:{title:'Finance',priority:'Terbitkan unit siap. Tahan meter janggal untuk SPV. Catat pembayaran setelah transfer diverifikasi. Patokan pembukuan: layanan tanggal 20, parkir tanggal 1, kirim invoice tanggal 3, jatuh tempo tanggal 20.'},
+  fin:{title:'Finance',priority:'Periksa draf sebelum Post. Tahan meter janggal untuk SPV. Catat pembayaran setelah transfer diverifikasi. Patokan pembukuan: layanan tanggal 20, parkir tanggal 1, kirim invoice tanggal 3, jatuh tempo tanggal 20.'},
   hk:{title:'Housekeeping',priority:'Cocokkan unit, masa kontrak, kuota dan harga paket. Pilih paket aktif dari Master Data. Catatan layanan diselesaikan paling lambat tanggal 20.'},
   master:{title:'Master',priority:'Periksa dampak perubahan harga, periode tarif dan status penyelesaian. Pastikan tarif baru berlaku pada periode yang benar dan tagihan terbit tetap sesuai catatannya.'},
 };
+
+// Follow the actual TR → WO → charge → posted invoice. A different bill on
+// Q7A, an unrelated payment, or a voided document must not advance this case.
+function linkedGuide(db,role) {
+  const {cases:c,period}=db.practice;
+  const tr=db.requests.find(r=>r.id===c.request);
+  if(!tr||!['cs','eng','fin','master'].includes(role)) return [];
+  const lot=tr.lot;
+  const wo=db.orders.find(w=>w.id===tr.woId&&w.requestId===tr.id&&w.lot===lot);
+  const closed=wo?.closing;
+  const routeOk=wo?.dept==='Engineering';
+  const orderScreen=closed?'closed':'wo';
+  const repair=wo?.lines.find(l=>!l.removed&&!l.waived&&d.isBillable(wo,l)&&l.code==='SIM-WASTAFEL');
+  const sequence=closed?d.dateKey(closed.closeDate).slice(0,7):period;
+  const charge=closed&&repair&&o.chargeRows(db,sequence,lot).find(r=>r.id===wo.id+'-'+repair.id&&!r.voided);
+  const bill=charge&&db.invoices.find(i=>i.kind==='OT'&&!i.voided&&i.lot===lot&&i.id===charge.invoice);
+  const paid=bill&&db.payments.some(p=>!p.voided&&p.invoice===bill.id);
+  const preview=charge&&!bill?o.billingPreview(db,lot,sequence):null;
+  const waiting=!wo?'Di Panduan Latihan, pilih Customer Service. Teruskan '+tr.id+' ke Engineering dan buat WO.':
+    !routeOk?'Minta CS memindahkan '+wo.id+' ke Engineering.':
+    !closed?'Pilih Engineering. Tambahkan biaya perbaikan dan tutup '+wo.id+'.':
+    !charge?'Tidak ada biaya perbaikan wastafel aktif pada WO ini. Pilih Acak Ulang untuk mengulang simulasi.':'';
+  const title=label=>lot+' · '+label;
+  if(role==='cs') return [
+    ['alur-unit',title('Periksa data unit'),'lot-master',lot,'Pemilik melaporkan kebocoran wastafel lewat WhatsApp. Cocokkan nama dan status STR, lalu kembali ke Panduan Latihan.',!!tr.verifiedDate],
+    ['alur-laporan',title('Buat WO kebocoran'),closed?'done':'open',tr.id,
+      !wo?'Pilih laporan, lalu Verifikasi → WO TO ENG → BUAT WO. Kembali ke Panduan Latihan dan pilih Engineering.':
+        !routeOk?waiting:'WO '+wo.id+' terhubung. '+(closed?'Periksa bukti penutupan.':'Lanjutkan sebagai Engineering melalui Panduan Latihan.'),routeOk],
+  ];
+  if(role==='eng') return [
+    ['alur-petugas',title('Tugaskan teknisi'),orderScreen,wo?.id||tr.id,
+      routeOk?'Cocokkan nomor laporan '+tr.id+', lalu pilih petugas Engineering.':waiting,wo?.staff.length,sequence,!routeOk],
+    ['alur-biaya',title('Catat biaya perbaikan'),orderScreen,wo?.id||tr.id,
+      !routeOk||closed&&!repair?waiting:repair?'Biaya '+d.money(repair.total)+' tercatat pada '+wo.id+'.':'Pada Item & Service, tambahkan Perbaikan wastafel (latihan) satu kali seharga '+d.money(45000)+'. Centang Tagihkan ke pemilik.',repair,sequence,!routeOk],
+    ['alur-tutup',title('Tutup WO dengan bukti'),orderScreen,wo?.id||tr.id,
+      !routeOk?waiting:closed&&charge?'Biaya masuk ke layanan tambahan. Pilih Finance di Panduan Latihan.':
+      'Pastikan petugas dan biaya sudah tercatat. Isi tindakan, gunakan bukti simulasi atau unggah dua foto uji, tanda tangani, lalu lanjutkan sebagai Finance.',
+      closed?.signedAt&&charge,sequence,!routeOk||!wo.staff.length||!repair],
+  ];
+  const balance=['alur-saldo',title('Cocokkan saldo pemilik'),'accounts',lot,
+    bill?'Buka rincian rekening. Cocokkan '+bill.id+' dengan referensi transfer dan sisa piutang unit.':'Tagihan perbaikan belum terbit. Buka Panduan Latihan dan lanjutkan sebagai Finance.',false,sequence,!bill];
+  if(role==='master') return [balance];
+  return [
+    ['alur-terbit',title('Periksa dan terbitkan tagihan OT'),'ipl',lot,waiting||
+      (bill?'Tagihan '+bill.id+' sudah terbit. Lanjutkan ke pembayaran.':
+        preview?.stale?'Draf sudah berubah. Pilih Undo Generate dan buat ulang setelah memeriksa biaya WO.':
+        'Pilih '+lot+' dan klik View. Cocokkan biaya '+d.money(charge.total)+' dari '+wo.id+'. '+(preview?.draftId?'Periksa draf dan lakukan Post.':'Lakukan Generate, periksa draf, lalu Post.')),
+      bill,sequence,!charge],
+    ['alur-bayar',title('Catat pembayaran perbaikan'),'debtor',bill?.id||lot,
+      bill?'Pilih invoice '+bill.id+'. Catat pembayaran simulasi dengan referensi transfer fiktif, lalu periksa saldo.':'Selesaikan penerbitan invoice OT lebih dahulu.',paid,sequence,!bill],
+    balance,
+  ];
+}
 
 export function practiceGuide(db,role) {
   const {cases:c,period,agedPeriod,checked}=db.practice;
   const meter=lot=>db.meters.find(r=>r.lot===lot&&r.period===period);
   const order=db.orders.find(r=>r.id===c.order);
-  const request=db.requests.find(r=>r.id===c.request);
-  const paid=db.payments.some(r=>r.invoice===c.payment);
-  const match=(lot,sequence)=>db.invoices.filter(i=>i.lot===lot&&i.period===sequence);
+  const request=db.requests.find(r=>r.id===(c.otherRequest||c.request));
+  const paid=db.payments.some(r=>!r.voided&&r.invoice===c.payment);
+  const match=(lot,sequence)=>db.invoices.filter(i=>!i.voided&&i.lot===lot&&i.period===sequence);
   const steps={
     cs:[
       ['search','Cari unit dan cek penghuni','lot-master',c.rented,'Cocokkan kode tower, lantai dan tipe. Periksa pemilik dan status STR.'],
-      ['route','Verifikasi dan teruskan laporan','open',c.request,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
+      ['route','Verifikasi laporan lain',request?.closedBy?'done':'open',request?.id,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
       ['family','Catat anggota keluarga','active',c.intake,'Pilih profil pemilik unit dan tambah satu anggota keluarga fiktif. Periksa profilnya.',db.people.some(p=>p.lot===c.intake&&p.members?.length)],
       ['handover','Selesaikan latihan STR','str',c.invite,'Pilih unit yang sudah diundang. Isi checklist, petugas, dan jumlah kunci serta kartu akses.',db.units.find(u=>u.lot===c.invite)?.str],
     ],
@@ -160,9 +224,12 @@ export function practiceGuide(db,role) {
       ['close','Tutup WO dengan bukti','wo',c.order,'Masukkan waktu mulai dan selesai, unggah dua foto uji, catat tindakan, lalu centang tanda tangan.',order?.closing?.signedAt],
     ],
     fin:[
+      ...(c.prepaid?[['cek-str','Rekonsiliasi STR · prabayar tiga bulan','ipl',c.prepaid,
+        'Bukti latihan SIM-STR-03 mencatat pembayaran IPL '+d.money(c.prepaidAmount)+' untuk tiga bulan. Coba Generate sebelum verifikasi. Kemudian pilih Rekonsiliasi STR dan catat prabayar IPL baru sesuai bukti. Periksa potongan lewat View.',
+        !o.strHold(db,c.prepaid)&&db.handover.find(h=>h.lot===c.prepaid)?.reconciliations?.at(-1)?.creditId!=='none']]:[]),
       ['review','Pisahkan unit siap dan tahanan','ipl','', 'Cari '+c.ready+' untuk contoh siap dan '+c.flagged+' untuk pemakaian listrik 3.200 kWh. Minta SPV memeriksa bukti jika masih berstatus Tinjau SPV.'],
       ['recipient','Periksa penerima dan potongan','ipl',c.rented,'Bandingkan penerima penyewa di '+c.rented+', IPL break di '+c.promo+', dan kredit IPL di '+c.credit+'.'],
-      ['issue','Terbitkan invoice yang siap','ipl',c.ready,'Buka Terbitkan yang siap. Pilih beberapa unit bersih dan periksa nilai IPL, utilitas, dan layanan.',match(c.ready,period).some(i=>i.kind==='MC')],
+      ['issue','Terbitkan invoice yang siap','ipl',c.ready,'Pilih unit, lakukan Generate, periksa nilai IPL, utilitas, dan layanan, lalu Post.',match(c.ready,period).some(i=>i.kind==='MC')],
       ['payments','Catat pembayaran terverifikasi','debtor',c.payment,'Catat pembayaran fiktif dengan nominal dan referensi transfer. Pastikan saldo piutang berkurang.',paid],
       ['age','Periksa tagihan lama','debtor',c.overdue,'Periksa tanggal jatuh tempo, pembayaran sebagian, dan saldo yang perlu ditindaklanjuti.',false,agedPeriod],
     ],
@@ -178,7 +245,7 @@ export function practiceGuide(db,role) {
       ['check-money','Periksa tagihan dan pembayaran','debtor',c.payment,'Lihat penerima, jatuh tempo, total dan status pembayaran. Cocokkan dengan rincian invoice.'],
     ],
   };
-  return {...departments[role],steps:(steps[role]||[]).map(([id,title,screen,query,detail,done,when])=>({
-    id,title,screen,query,detail,done:Boolean(done),checked:Boolean(checked[id]),period:when||period,
+  return {...departments[role],steps:[...linkedGuide(db,role),...(steps[role]||[])].map(([id,title,screen,query,detail,done,when,blocked])=>({
+    id,title,screen,query,detail,done:Boolean(done),checked:Boolean(!blocked&&checked[id]),period:when||period,blocked:Boolean(blocked),
   }))};
 }
