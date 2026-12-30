@@ -15,29 +15,33 @@ export function queues(role,today=dateKey(dateJakarta())) {
     pending:def(role==='eng'?'WO Engineering':'WO Pending','wo',work),
     late:def('WO lewat estimasi','wo',r=>work(r)&&!!dateKey(r.estimated)&&dateKey(r.estimated)<today),
     noStaff:def('WO tanpa petugas','wo',r=>work(r)&&!r.staff.length),
-    routed:def('Menunggu BUAT WO','open',r=>r.status===statuses[2]&&!r.woId),
+    cr:def('Menunggu Developer/CR','referrals',r=>!r.resolution),
+    routed:def('Menunggu BUAT WO','open',r=>!r.referredTo&&r.status===statuses[2]&&!r.woId),
     meters:def('Meter perlu tinjauan','meters',r=>r.flags.length&&!r.confirmed),
     held:def('Rekonsiliasi STR','ipl',r=>r.strHold),
-    draft:def('Draf belum diposting','ipl',r=>!!r.draftId),
-    ready:def('Siap untuk Generate','ipl',r=>r.state==='Siap'),
+    draft:def('Draf aktif · semua periode','drafts',r=>!r.postedAt&&!r.voided),
+    readyIPL:def('IPL/SF siap','ipl',r=>r.state==='Siap'),
+    readyWE:def('WE siap','we',r=>r.state==='Siap'),
+    ready:def('Siap · gabungan','ipl',r=>r.state==='Siap'),
     balance:def('Sisa piutang','accounts',r=>r.balance>0,'balance'),
     overdue:def('Lewat jatuh tempo','accounts',r=>r.overdue>0,'overdue'),
   };
 }
 export function deskSummary(db,role,period,screens,E) {
-  const q=queues(role), cache={open:db.requests.filter(r=>r.status!==statuses[3]),wo:db.orders.filter(w=>!w.closing)};
+  const q=queues(role), cache={referrals:db.referrals||[],open:db.requests.filter(r=>!r.referredTo&&r.status!==statuses[3]),wo:db.orders.filter(w=>!w.closing)};
   const section=(name,keys)=>'<section class="desk"><h2>'+E(name)+'</h2><div class="stats-grid">'+keys.map(key=>{
     const {screen,title,match,amount}=q[key];
-    const list=(cache[screen]??=screens[screen].rows(db,period)).filter(match);
+    const scope=key==='ready'?'all':screen;
+    const list=(cache[scope]??=screens[screen].rows(db,period,{scope,months:1})).filter(match);
     const value=amount?money(list.reduce((n,row)=>n+row[amount],0)):list.length;
     const count=amount?'<small>'+new Set(list.map(r=>r.lot)).size+' unit · '+list.length+' akun</small>':'';
     return '<button type="button" class="stat '+(list.length&&['held','overdue','late','routed','meters'].includes(key)?'attention':'')+'" data-screen="'+screen+'" data-queue="'+key+'"><span>'+E(title)+'</span><strong>'+E(value)+'</strong>'+count+'</button>';
   }).join('')+'</div></section>';
   const finance=['fin','master'].includes(role), cs=['cs','master'].includes(role);
-  return (finance?section('Piutang semua periode',['balance','overdue'])+section('Penagihan · '+periodLabel(period),['held','meters','ready','draft']):'')+
+  return (finance?section('Piutang semua periode',['balance','overdue'])+section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']):'')+
     (cs?section('Unit & penghuni',['inventory','owners','handed','leases','expired']):'')+
     (role==='eng'?section('Pemeriksaan · '+periodLabel(period),['meters','handed']):'')+
-    section('Tindak lanjut',cs?['routed','pending','noStaff','late']:['pending','noStaff','late']);
+    section('Tindak lanjut',cs?['routed','pending','noStaff','late','cr']:['pending','noStaff','late']);
 }
 
 export function setupHandover(screens) {
@@ -81,6 +85,7 @@ export function handleHandover(action,r,{E,detail,modal,filtered,showPrint,role}
   if(!r) throw Error('Pilih baris unit terlebih dahulu.');
   const a=r.details;
   const summary=detail('Unit',r.lot)+detail('Pemilik',r.name)+detail('Petugas',r.officer)+detail('Tanggal STR',dateLabel(r.strDate)||(r.str?'Sudah STR':'Menunggu'))+
+    detail('Tgl CMG',dateLabel(a.cmgDate))+detail('PIC',a.pic)+detail('No. PPJB',a.ppjb)+detail('No. BAST',a.bast)+
     detail('Riwayat undangan',r.invitations.map(dateLabel).join(' · '))+detail('Kelengkapan',r.checks.join(', '))+
     detail('Kunci',a.keys)+detail('Kartu akses',a.cards)+detail('No. kartu akses',a.accessCard)+detail('Interkom',a.intercom)+detail('Telkom',a.telkom)+
     (role==='eng'?'':detail('Tgl bayar IPL/SF',dateLabel(a.paidDate))+detail('Bulan mulai',periodLabel(a.paidPeriod))+detail('Bulan dibayar',a.advanceMonths)+detail('Bulan berikutnya',a.nextMonths));

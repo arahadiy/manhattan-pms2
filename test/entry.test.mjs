@@ -39,7 +39,7 @@ test('loopback entry point serves app assets and initializes both role menus', a
   globalThis.localStorage=store();
   globalThis.sessionStorage=store();
   globalThis.document={querySelector:s=>({'#app':app,'#dialog':dialog}[s]??null)};
-  for(const name of ['app.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']) await get(name);
+  for(const name of ['app.mjs','domain.mjs','batch-ui.mjs','handover.mjs','tenancy.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']) await get(name);
   try {
     await import('../app.mjs');
     assert.match(app.innerHTML,/Masuk sebagai Customer Service/);
@@ -52,6 +52,8 @@ test('loopback entry point serves app assets and initializes both role menus', a
     assert.match(app.innerHTML,/Masuk ke demo/);
     choose('login-eng');
     assert.match(app.innerHTML,/Generate Invoice WE/);
+    assert.match(app.innerHTML,/Debtor Account/);
+    assert.match(app.innerHTML,/v2.5.1/);
     assert.doesNotMatch(app.innerHTML,/Tenancy Management/);
   } finally {
     delete globalThis.localStorage;

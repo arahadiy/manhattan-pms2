@@ -169,8 +169,8 @@ try {
 
   await customer('wo');
   await act('wo-add');
-  assert.equal(await modal.locator('select[name=type]').count(),0);
-  await checkVisible(modal.getByText('Internal',{exact:true}));
+  assert.equal(await modal.locator('select[name=type]').inputValue(),'IN');
+  assert.equal(await modal.locator('select[name=type] option[value=EX]').count(),1);
   await fld('lot').fill('A-0101');
   await fld('description').fill('Pemeliharaan simulasi');
   await fld('requestBy').fill('QA Admin');

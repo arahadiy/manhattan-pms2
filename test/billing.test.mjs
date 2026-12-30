@@ -27,6 +27,8 @@ const dead=(row,reason,actor)=>{
 function closedOrder(db,{type='EX',lines=[{code:'JS-001',qty:1}],closeDate='15/12/2026'}={}) {
   let id;
   if(type==='EX') {
+    // This fixture represents a resident repair after handover.
+    if(!o.lotOf(db,lot).str)o.saveHandover(db,{lot,complete:true,completed:'01/12/2026',checks:o.handoverChecks},'QA CS');
     const r=d.addRequest(db,{lot,date:'10/12/2026',name:'Uji',reporter:'Pemilik',category:'Mekanikal',via:'Phone'});
     d.verifyRequest(db,r.id,{date:'10/12/2026',by:'QA CS'}); d.routeRequest(db,r.id,'Engineering');
     id=d.createWO(db,r.id,{date:'10/12/2026'}).id;

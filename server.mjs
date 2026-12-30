@@ -29,6 +29,7 @@ const assetTypes = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'text/css; charset=utf-8'],
   ['/app.mjs', 'text/javascript; charset=utf-8'],
+  ...['handover','tenancy','batch-ui'].map(name=>['/'+name+'.mjs', 'text/javascript; charset=utf-8']),
   ['/desk.mjs', 'text/javascript; charset=utf-8'],
   ['/domain.mjs', 'text/javascript; charset=utf-8'],
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],

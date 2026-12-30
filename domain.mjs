@@ -117,7 +117,35 @@ function nextId(rows, prefix, width = 4) {
   return prefix + String(max + 1).padStart(width,'0');
 }
 
-export function addRequest(db, input) {
+// The report date determines the receiving desk. Historical demo units may have only a boolean.
+export const beforeHandover=(unit,date)=>!unit?.str||Boolean(unit.strDate&&dateKey(date)<unit.strDate);
+export const isReferral=(db,r)=>!r.woId&&beforeHandover(findUnit(db,r.lot),r.date);
+function assertCS(db,r){
+  requireThat(!r.referredTo&&!isReferral(db,r),'Unit belum STR pada tanggal laporan. Pilih Rujuk ke Developer/CR.');
+}
+export function resolveReferral(db,id,input,actor){
+  const r=findById(db.referrals||[],id);
+  requireThat(!r.resolution,'Tindak lanjut sudah dicatat.');
+  const date=needDate(input.date,'Tanggal konfirmasi');
+  requireThat(dateKey(date)>=dateKey(r.date)&&dateKey(date)<=dateKey(dateJakarta()),'Periksa tanggal konfirmasi Developer/CR.');
+  const resolution={date,contact:need(input.contact,'PIC Developer/CR'),note:need(input.note,'Catatan'),actor:need(actor,'Petugas'),at:new Date().toISOString()};
+  Object.assign(r,{resolution,status:'Diterima Developer/CR'});
+  return r;
+}
+function refer(db,r,actor){
+  const records=db.referrals??=[];
+  const record={...r,id:nextId(records,'CR'),sourceId:r.id||'',status:'Menunggu Developer/CR',recordedBy:actor||'',recordedAt:new Date().toISOString()};
+  records.unshift(record);
+  return record;
+}
+export function referOld(db,id,actor){
+  const r=findById(db.requests,id);
+  requireThat(!r.referredTo&&isReferral(db,r),'Rujukan hanya untuk laporan sebelum STR yang belum memiliki WO.');
+  const record=refer(db,r,need(actor,'Petugas'));
+  r.referredTo=record.id;
+  return record;
+}
+export function addRequest(db, input,actor) {
   const lot = findUnit(db,input.lot).lot;
   requireThat(['Pemilik','Penyewa'].includes(input.reporter),'Pilih status pelapor.');
   const row = {
@@ -128,11 +156,13 @@ export function addRequest(db, input) {
     attachment: input.attachment || null, status: statuses[0], verifiedDate: '', verifiedBy: '',
     dept:'', woId:'', closedBy:'', closedDate:'',
   };
+  if(isReferral(db,row))return refer(db,{...row,id:''},actor);
   db.requests.unshift(row);
   return row;
 }
 export function verifyRequest(db, id, {date, by}) {
   const request = findById(db.requests,id);
+  assertCS(db,request);
   requireThat(request.status === statuses[0], 'Laporan ini sudah diverifikasi.');
   const verifiedDate = needDate(date,'Tgl Verifikasi');
   requireThat(dateKey(verifiedDate) >= dateKey(request.date), 'Tanggal verifikasi tidak boleh sebelum tanggal laporan.');
@@ -142,6 +172,7 @@ export function verifyRequest(db, id, {date, by}) {
 }
 export function routeRequest(db, id, dept) {
   const request = findById(db.requests,id);
+  assertCS(db,request);
   requireThat(request.status === statuses[1] || (request.status === statuses[2] && !request.woId), 'Verifikasi laporan sebelum meneruskan. Laporan yang sudah memiliki WO tidak dapat diteruskan ulang.');
   requireThat(departments.includes(dept),'Pilih departemen yang terdaftar.');
   Object.assign(request,{dept,status:statuses[2]});
@@ -174,12 +205,14 @@ export function addWO(db,input) {
 // Why a WO cannot be made from this request yet ('' when it can). Shared by the form and createWO.
 export function woBlocker(request) {
   if (!request) return 'Pilih baris terlebih dahulu.';
+  if (request.referredTo) return 'Laporan sudah dirujuk ke Developer/CR.';
   if (request.woId) return `Laporan ini sudah memiliki WO ${request.woId}.`;
   if (request.status !== statuses[2] || !request.dept) return 'Verifikasi dan teruskan laporan (WO TO ENG / WO TO CS) sebelum membuat WO.';
   return '';
 }
 export function createWO(db, requestId, details = {}) {
   const request = findById(db.requests,requestId);
+  assertCS(db,request);
   const blocker = woBlocker(request);
   requireThat(!blocker, blocker);
   const base = {

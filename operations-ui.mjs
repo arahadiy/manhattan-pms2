@@ -1,5 +1,8 @@
+import {billLabel,scopeLabel,draftRows,monthDetails,reviewHandover} from './batch-ui.mjs';
 import * as d from './domain.mjs';
 import * as o from './operations.mjs';
+import {handoverDialog} from './handover.mjs';
+import { leaseMonths, saveResident, endResident, saveLot, profileLabels } from './tenancy.mjs';
 
 const value = key => row=>row[key];
 const col = (label,key) => ({label,value:typeof key==='function'?key:value(key)});
@@ -19,8 +22,11 @@ const photoCount=r=>(r.photos||[]).filter(Boolean).length;
 const unitStatus=u=>u.str?'Sudah STR':u.name?'Terjual · belum STR':u.status||'Belum siap';
 const familyNames=p=>[...(p.household||[]),...(p.members||[]).map(m=>m.name)].join(', ');
 const personCols=[col('ID','id'),col('No. Unit','lot'),col('Nama','name'),col('Peran','kind'),col('HP','phone'),
-  col('Email','email'),col('Mulai',r=>o.dateLabel(r.start)),col('Akhir',r=>o.dateLabel(r.endedAt||r.end)),
+  col('Email','email'),col('Mulai',r=>o.dateLabel(r.start)),col('Masa sewa (bulan)',leaseMonths),
+  col('Akhir kontrak',r=>o.dateLabel(r.end)),col('Tanggal keluar',r=>o.dateLabel(r.endedAt)),
   col('Keluarga',familyNames)];
+const profileCols=[col('Tanggal lahir',r=>o.dateLabel(r.dob)),col('Jenis kelamin','sex'),col('Agama','religion'),
+  col('Alamat','address'),col('KTP (fiktif)','citizenId'),col('NPWP (fiktif)','taxId')];
 const ownershipActions=[['person-edit','Ubah Profil','✎'],['member-add','Tambah Anggota','＋'],['person-details','Lihat Profil / Keluarga','◉'],['person-end','Terminate Lot','✓']];
 // Keep the original recipient on historical invoices, even after a sale or tenant change.
 export function accountRows(db,asOf=d.dateKey(d.dateJakarta())) {
@@ -49,17 +55,19 @@ export function accountRows(db,asOf=d.dateKey(d.dateJakarta())) {
 }
 const batchActions=[['view-month','View','◉'],['issue-month','Generate','＋'],['undo-month','Undo Generate','↶'],['post-month','Post','✓'],['verify-str','Rekonsiliasi STR','✓']];
 const meterCol=(title,key,prev)=>col(title,r=>r.reading?(r.reading[key]-(prev?r.reading[prev]:0))/100:'');
-function billingRows(db,period){
+function billingRows(db,period,batch={scope:'all',months:1}){
   const active=new Set([...db.meters,...db.invoices,...(db.drafts||[]).filter(r=>!r.postedAt&&!r.voided)].filter(x=>x.period===period).concat(o.chargeRows(db,period)).map(x=>x.lot));
   return db.units.filter(u=>u.name||active.has(u.lot)).map(u=>{
-    const preview=o.billingPreview(db,u.lot,period);
-    const issued=o.activeInvoices(db,u.lot,period).find(i=>i.kind!=='OT');
+    const preview=o.billingPreview(db,u.lot,period,batch);
+    const active=o.activeInvoices(db,u.lot,period);
+    const issued=active.find(i=>o.coversComponent(i,'ipl'));
+    const we=active.find(i=>o.coversComponent(i,'we'));
     const m=db.meters.find(r=>r.lot===u.lot&&r.period===period);
     const rate=issued?(issued.rates||{}):o.rateFor(db,u.lot,period);
     // An issued utility invoice keeps the original tariffs, even when the catalogue later changes.
-    const reading=issued?issued.reading:preview.reading||m;
-    const tariffs=issued?issued.tariffs:preview.tariffs||o.utilityRateFor(db,period);
-    return {...preview,id:u.lot,type:u.type,area:issued?.area??u.area,rate,reading,tariffs,
+    const reading=we?we.reading:preview.reading||m;
+    const tariffs=we?we.tariffs:preview.tariffs||o.utilityRateFor(db,period);
+    return {...preview,id:u.lot,months:batch.months??1,type:u.type,area:issued?.area??u.area,rate,reading,tariffs,
       utilityTotal:preview.electricity==null?null:preview.electricity+preview.water+preview.tax+(preview.fixed||0)+(preview.pju||0)};
   });
 }
@@ -72,12 +80,12 @@ export const operationsScreens = {
     col('Klaster','cluster'),col('NOP','nop'),col('Pemilik','name'),col('Status',unitStatus),col('Legal','legal')],
     toolbar:[['unit-edit','Ubah Unit','✎'],['owner-add','Input Owner','＋'],['owner-handover','Handover Unit','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:(db,period)=>db.units.map(u=>({...u,rate:o.rateFor(db,u.lot,period)}))},
-  active:{columns:personCols,toolbar:[['owner-add','Input Owner','＋'],['person-add','Tambah Penghuni','＋'],...ownershipActions,
+  active:{columns:[...personCols,...profileCols],toolbar:[['owner-add','Input Owner','＋'],['person-add','Tambah Penghuni','＋'],...ownershipActions,
     ['owner-handover','Handover Unit','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:db=>db.people.filter(p=>o.activePerson(p))},
-  inactive:{columns:[...personCols,col('Alasan','endReason'),col('Petugas','endedBy')],toolbar:[['person-details','Lihat Keluarga','◉']],rows:db=>db.people.filter(p=>p.inactive||p.end&&p.end<d.dateKey(d.dateJakarta()))},
-  owners:{columns:[col('ID','id'),col('No. Unit','lot'),col('Nama Pemilik Lama','name'),col('Tanggal Ganti',r=>o.dateLabel(r.end)),col('Alasan','reason'),col('Petugas','actor')],toolbar:[],rows:db=>db.ownership},
-  renters:{columns:[...personCols,col('Status',r=>o.activePerson(r)?'Aktif':r.inactive?'Berakhir':r.end<d.dateKey(d.dateJakarta())?'Kedaluwarsa':'Terjadwal')],
+  inactive:{columns:[...personCols,col('Alasan','endReason'),col('Petugas','endedBy'),...profileCols],toolbar:[['person-details','Lihat Profil / Keluarga','◉']],rows:db=>db.people.filter(p=>p.inactive||p.end&&p.end<d.dateKey(d.dateJakarta()))},
+  owners:{columns:[col('ID','id'),col('No. Unit','lot'),col('Nama Pemilik Lama','name'),col('Nama Pemilik Baru','nextOwner'),col('Tanggal Ganti',r=>o.dateLabel(r.end)),col('Alasan','reason'),col('Petugas','actor')],toolbar:[],rows:db=>db.ownership},
+  renters:{columns:[...personCols,col('Status',r=>o.activePerson(r)?'Aktif':r.inactive?'Berakhir':r.end<d.dateKey(d.dateJakarta())?'Kedaluwarsa':'Terjadwal'),...profileCols],
     toolbar:[['renter-add','Input Penyewa','＋'],...ownershipActions],rows:db=>db.people.filter(p=>p.kind==='Penyewa')},
   'unit-rates':{columns:[col('No. Unit','lot'),col('Tower','tower'),col('Tipe','type'),col('Luas net (m²)','area'),
     cash('Tarif IPL/m²',r=>r.rate.ipl),cash('Tarif SF/m²',r=>r.rate.sf),
@@ -97,9 +105,10 @@ export const operationsScreens = {
       return [...db.utilityRates].sort((a,b)=>b.period.localeCompare(a.period))
         .map(r=>({...r,state:r.voided?'Diarsipkan':r.id===active?.id?'Berlaku sekarang':r.period>now?'Terjadwal':'Riwayat'}));
     }},
-  invite:{toolbar:[['add-invite','Catat Undangan','＋']]},
-  str:{toolbar:[['check-handover','Isi Checklist','✓'],['finish-handover','Selesaikan STR','✓']]},
-  invite3:{toolbar:[],three:true},
+  invite:{toolbar:[['add-invite','Catat Undangan','＋'],['edit-invite','Ubah Undangan','✎']]},
+  str:{toolbar:[['add-handover','Tambah STR','＋'],['edit-handover','Ubah STR','✎'],
+    ['check-handover','Isi Checklist','✓'],['finish-handover','Selesaikan STR','✓']]},
+  invite3:{toolbar:[['edit-invite','Ubah Undangan','✎']],three:true},
   checklist:{toolbar:[['check-handover','Isi Checklist','✓']]},
   'handover-report':{toolbar:[]},
   'handover-list':{toolbar:[]},
@@ -107,19 +116,22 @@ export const operationsScreens = {
     col('Foto',r=>photoCount(r)?photoCount(r)+' foto':''),col('Dicatat Oleh','actor'),col('Ditinjau Oleh','confirmedBy')],
     toolbar:[['meter-add','Tambah Meter','＋'],['meter-edit','Koreksi','✎'],['meter-confirm','Konfirmasi Flag','✓'],['meter-photos','Lihat Foto','◉'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:(db,period)=>db.meters.filter(r=>r.period===period)},
-  ipl:{columns:[col('No. Unit','lot'),col('Status','status'),col('Penerima','recipient'),cash('Akan terbit','issueTotal'),col('No. Draf','draftId'),
-    cash('IPL','IPL'),cash('SF','SF'),cash('Kredit IPL','credit'),cash('Listrik','electricity'),cash('Air','water'),cash('Beban tetap','fixed'),
+  drafts:{columns:[col('No. Unit','lot'),col('Status','status'),col('No. Draf awal','id'),col('Jenis','label'),
+    monthCol('Mulai','period'),col('Jumlah bulan','months'),cash('Nilai saat Generate','amount'),col('Dibuat','created'),col('Petugas','actor')],
+    toolbar:[['open-draft','Buka Draf','◉']],rows:draftRows},
+  ipl:{columns:[col('No. Unit','lot'),col('Status','status'),col('Penerima','recipient'),cash('Akan terbit','issueTotal'),monthCol('Mulai','period'),col('Jumlah bulan','months'),col('No. Draf','draftId'),
+    cash('IPL','IPL'),cash('SF','SF'),cash('Kredit IPL','credit'),cash('Kredit SF',r=>r.sfCredit||0),cash('Listrik','electricity'),cash('Air','water'),cash('Beban tetap','fixed'),
     cash('PJU','pju'),cash('PPN','tax'),cash('Layanan (OT)','services'),cash('Total','total'),cash('Sudah Terbit','issuedTotal'),
     col('No. Invoice',r=>r.invoices.join(' · ')),col('Catatan','note'),col('Tipe','type'),col('Luas m²','area'),
-    cash('Tarif IPL/m²',r=>r.rate.ipl),cash('Tarif SF/m²',r=>r.rate.sf),monthCol('Periode','period')],
-    toolbar:[...batchActions,['service-add','Catat Layanan','＋'],['break-save','IPL Break','✎'],['credit-save','Prabayar IPL','＋']],
+    cash('Tarif IPL/m²',r=>r.rate.ipl),cash('Tarif SF/m²',r=>r.rate.sf)],
+    toolbar:[...batchActions,['service-add','Catat Layanan','＋'],['break-save','IPL Break','✎'],['credit-save','Prabayar IPL/SF','＋']],
     rows:billingRows},
   charges:{columns:[col('No. Unit','lot'),col('Status','status'),col('Sumber','source'),col('Referensi','reference'),col('Layanan','label'),
     col('Jumlah',r=>r.qty+' '+(r.quantityUnit||'kali')),cash('Harga','rate'),cash('Total','total'),col('No. Invoice','invoice'),...reversal],
     toolbar:[['service-add','Catat Layanan','＋'],['charge-void','Batalkan Layanan','×']],rows:(db,period)=>o.chargeRows(db,period)},
-  credits:{columns:[col('No. Unit','lot'),col('Status',recordStatus),col('No. Prabayar','id'),col('Referensi','reference'),monthCol('Periode Awal','start'),monthCol('Periode Akhir','end'),
+  credits:{columns:[col('No. Unit','lot'),col('Status',recordStatus),col('Komponen',r=>(r.component||'ipl').toUpperCase()),col('No. Prabayar','id'),col('Referensi','reference'),monthCol('Periode Awal','start'),monthCol('Periode Akhir','end'),
     cash('Jumlah','amount'),cash('Sisa Kredit',r=>r.voided?0:r.balance),...reversal],
-    toolbar:[['credit-save','Prabayar IPL','＋'],['credit-void','Batalkan Prabayar','×']],rows:db=>db.credits},
+    toolbar:[['credit-save','Prabayar IPL/SF','＋'],['credit-void','Batalkan Prabayar','×']],rows:db=>db.credits},
   payments:{columns:[col('No. Unit',(r)=>r.lot),col('Status',recordStatus),col('No. Pembayaran','id'),col('No. Invoice','invoice'),col('Penerima','recipient'),col('Tgl Bayar',r=>o.dateLabel(r.date)),
     cash('Jumlah','amount'),col('Referensi','reference'),col('Petugas','actor'),...reversal],
     toolbar:[['payment-reverse','Batalkan Pembayaran','×']],
@@ -127,7 +139,7 @@ export const operationsScreens = {
   'credit-notes':{columns:[col('No. Unit','lot'),col('Status',recordStatus),col('No. Nota Kredit','id'),col('No. Invoice','invoice'),col('Penerima','recipient'),col('Tanggal',r=>o.dateLabel(r.date)),
     cash('Jumlah','amount'),col('Alasan Koreksi','reason'),col('Petugas','actor'),col('Alasan Batal',r=>r.voided?.reason),col('Dibatalkan Oleh',r=>r.voided?.actor)],
     toolbar:[['credit-note-void','Batalkan Nota Kredit','×']],rows:db=>[...db.creditNotes].reverse()},
-  we:{columns:[col('No. Unit','lot'),col('Status','status'),col('Penerima','recipient'),cash('Total utilitas','utilityTotal'),cash('Akan terbit (semua)','issueTotal'),col('No. Draf','draftId'),
+  we:{columns:[col('No. Unit','lot'),col('Status','status'),col('Penerima','recipient'),cash('Total utilitas','utilityTotal'),cash('Akan terbit','issueTotal'),col('No. Draf','draftId'),
     meterCol('Listrik awal','e0'),meterCol('Listrik akhir','e1'),meterCol('Pakai kWh','e1','e0'),cash('Tarif/kWh',r=>r.tariffs?.electricity),cash('Listrik','electricity'),
     meterCol('Air awal','w0'),meterCol('Air akhir','w1'),meterCol('Pakai m³','w1','w0'),cash('Tarif/m³',r=>r.tariffs?.water),cash('Air','water'),
     cash('Beban tetap','fixed'),cash('PJU','pju'),cash('PPN','tax'),col('No. Invoice',r=>r.invoices.join(' · '))],
@@ -138,7 +150,7 @@ export const operationsScreens = {
     col('Virtual Account (demo)',r=>r.vas.map(v=>v.bank+' · '+v.number).join(' / '))],
     toolbar:[['view-statement','Statement of Account','◉'],['print-statement','Cetak Mutasi','▧'],['account-va','Virtual Account','✎']],
     rows:db=>accountRows(db)},
-  debtor:{columns:[col('Status',o.invoiceStatus),col('No. Invoice','id'),col('Jenis','kind'),col('No. Unit','lot'),col('Penerima','recipient'),monthCol('Periode','period'),col('Jatuh Tempo',r=>o.dateLabel(r.due)),cash('Total',r=>r.total),cash('Nota Kredit',r=>r.credited||0),cash('Dibayar',r=>r.paid),cash('Sisa Tagihan',o.outstanding),col('Alasan Batal',r=>r.voided?.reason)],
+  debtor:{columns:[col('Status',o.invoiceStatus),col('No. Invoice','id'),col('Jenis',billLabel),col('No. Unit','lot'),col('Penerima','recipient'),monthCol('Periode','period'),col('Jatuh Tempo',r=>o.dateLabel(r.due)),cash('Total',r=>r.total),cash('Nota Kredit',r=>r.credited||0),cash('Dibayar',r=>r.paid),cash('Sisa Tagihan',o.outstanding),col('Alasan Batal',r=>r.voided?.reason)],
     toolbar:[['view-invoice','Lihat Invoice','◉'],['pay-invoice','Catat Pembayaran','＋'],['print-invoice','Cetak Invoice','▧'],['credit-note','Nota Kredit','−'],['invoice-void','Batalkan Invoice','×']],
     rows:(db,period)=>db.invoices.filter(r=>r.period===period)}
 };
@@ -148,9 +160,16 @@ for (const key of ['invite','str','invite3','checklist','handover-report','hando
   section.columns=[col('No. Unit','lot'),col('Pemilik','name'),col('Status',r=>r.str?'Sudah STR':'Menunggu'),
     col('Tgl STR',r=>o.dateLabel(r.strDate)),col('Undangan',r=>r.invitations.map(o.dateLabel).join(' · ')),
     col('Checklist',r=>r.checks.length+' / '+o.handoverChecks.length),col('Petugas STR','officer')];
+  if (key==='str'||key==='handover-report'||key==='handover-list'){
+    section.columns.splice(4,0,col('Tgl CMG',r=>o.dateLabel(r.details.cmgDate)),col('PIC',r=>r.details.pic),
+      col('PPJB',r=>r.details.ppjb||(r.checks.includes('PPJB')?'Lengkap':'Belum')),
+      col('BAST',r=>r.details.bast||(r.checks.includes('BAST')?'Lengkap':'Belum')));
+  }
+  if (key==='invite'||key==='invite3') section.columns.push(...[0,1,2].map(i=>col('Undangan ke-'+(i+1),r=>o.dateLabel(r.invitations[i]))));
+  section.toolbar.push(['handover-history','Riwayat Perubahan','◉']);
   section.rows=db=>db.units.map(u=>{
     const h=db.handover.find(x=>x.lot===u.lot);
-    return {...u,invitations:h?.invitations||[],checks:h?.checks||[],officer:h?.details?.officer};
+    return {...u,invitations:h?.invitations||[],checks:h?.checks||[],officer:h?.details?.officer,details:h?.details||{}};
   }).filter(r=>!section.three||r.invitations.length===3);
 }
 
@@ -160,18 +179,19 @@ export const screenHints={
   'unit-rates':'Tarif per m² untuk 308 unit Queen dan Prince. Pilih periode untuk melihat tarif yang berlaku.',
   'hk-contracts':'Pilih paket mingguan atau bulanan dari Master Data.', 'lot-master':'Cari tower, lantai, tipe atau nama pemilik.',
   active:'Penghuni aktif dan anggota keluarga.',inactive:'Riwayat penghuni yang sudah keluar atau selesai masa tinggal.',
-  owners:'Riwayat nama pemilik per unit.',renters:'Periode sewa dan status penyewa.',
+  owners:'Riwayat pergantian pemilik per unit.',renters:'Buka profil untuk melihat riwayat perubahan sewa. Gunakan identitas fiktif.',
   invite:'Catat tanggal undangan serah terima, hingga tiga kali.',invite3:'Unit dengan tiga undangan tercatat.',
-  str:'Selesaikan serah terima setelah checklist lengkap.',checklist:'Lengkapi checklist sebelum menyelesaikan STR.',
+  str:'Tambah STR dengan nomor unit, atau pilih baris untuk melengkapi checklist dan mengoreksi data STR.',checklist:'Lengkapi checklist sebelum menyelesaikan STR.',
   'handover-report':'Ringkasan status serah terima per unit.', 'handover-list':'Daftar serah terima unit.',
   meters:'Catat meter awal dan akhir. Tinjau pemakaian yang ditahan sebelum tagihan terbit.',
-  ipl:'View untuk memeriksa rincian. Generate membuat draf, Undo Generate menarik draf, Post menerbitkan invoice.',
+  drafts:'Satu baris per unit dan rentang tagihan aktif. Buka draf untuk meninjau, menarik, atau menerbitkannya.',
+  ipl:'Pilih periode awal dan jumlah bulan. Pilih baris untuk View atau centang unit untuk Generate. Post menerbitkan invoice per bulan.',
   charges:'Layanan bulan ini dari Finance, item WO yang sudah ditutup, dan kontrak Housekeeping.',
-  credits:'Prabayar IPL per unit. Pembatalan tersimpan bersama alasannya.',
+  credits:'Saldo IPL dan SF terpisah per unit. Pembatalan tersimpan bersama alasannya.',
   payments:'Semua pembayaran yang dicatat. Pembatalan mengembalikan saldo invoice.',
   'credit-notes':'Pengurangan tagihan atas invoice yang sudah terbit.',
   'utility-rates':'Tarif listrik, air dan PPN menurut bulan mulai berlaku. Invoice yang sudah terbit tidak berubah.',
-  we:'Periksa meter dan tarif. Generate dan Post mencakup seluruh tagihan bulanan terpilih, sama dengan layar IPL/SF.',
+  we:'Cocokkan meter, pemakaian dan tarif. Pilih WE untuk menagih air dan listrik saja.',
   accounts:'Seluruh periode per unit dan debitur. Pilih Statement of Account untuk menelusuri invoice, pembayaran, dan sisa tagihan.',
   debtor:'Pilih bulan invoice untuk mencatat pembayaran. Buka Debtor Account untuk saldo lintas periode.'
 };
@@ -191,8 +211,8 @@ export function caseSearch(row,columns,db,query) {
 }
 
 const importShapes={
-  'lot-master':{columns:['lot','owner','status','legal','guaranteeStart','guaranteeEnd'],apply:o.saveUnit},
-  active:{columns:['lot','kind','name','start','end','household'],apply:o.savePerson},
+  'lot-master':{columns:['lot','owner','status','legal','guaranteeStart','guaranteeEnd'],apply:saveLot},
+  active:{columns:['lot','kind','name','start','end','household','months','dob','sex','religion','address','phone','email','citizenId','taxId'],apply:saveResident},
   meters:{columns:['lot','period','date','e0','e1','w0','w1'],apply:o.saveMeter},
   items:{columns:['code','description','price'],apply:(db,row)=>d.saveItem(db,row)}
 };
@@ -261,7 +281,7 @@ export function invoiceLines(i) {
     ['Air'+(i.reading?' · '+usage('w0','w1','m³')+tariff('water'):''),i.water],
     ...(i.fixed?[['Beban tetap',i.fixed]]:[]),...(i.pju?[['PJU',i.pju]]:[]),
     ...(i.tax?[['PPN listrik & air'+(i.tariffs?' '+String(i.tariffs.ppn).replace('.',',')+'%':''),i.tax]]:[]),
-    ['Kredit IPL',i.credit?-i.credit:0]];
+    ['Kredit IPL',i.credit?-i.credit:0],...(i.sfCredit?[['Kredit SF',-i.sfCredit]]:[])];
   return [...main,...(i.charges||[]).map(c=>[c.label+' × '+String(c.qty).replace('.',',')+' '+(c.quantityUnit||'')+(c.source==='Work Order'?' · '+c.reference:''),c.total??c.qty*c.rate])];
 }
 export const invoiceTotals=i=>[['Total',i.total],...(i.credited?[['Nota kredit',-i.credited]]:[]),['Dibayar',i.paid],['Sisa',o.outstanding(i)]];
@@ -290,12 +310,11 @@ export function operationHandler(ui){
    if(needRow(row).inactive) throw Error(row.name+' sudah nonaktif sejak '+o.dateLabel(row.endedAt)+'. Datanya hanya dapat dilihat.');
    return row;
  }
- const plainNumber={type:'number',attrs:'min="0" step="1"'};
  const profile=p=>input('phone','No. HP',p.phone||'',{type:'tel'})+input('email','Email',p.email||'',{type:'email'})+
    dateField('dob','Tanggal lahir',o.dateLabel(p.dob),false)+select('sex','Jenis kelamin',options(['Perempuan','Laki-laki']),p.sex||'',false)+
    input('religion','Agama',p.religion||'')+input('citizenId','KTP (fiktif)',p.citizenId||'')+input('accessCard','Kartu akses',p.accessCard||'');
  const form=()=>ui.dialog.querySelector('form');
- return (action,row,{db,period,actor,role,screen,finish,visibleRows,practiceLot=''})=>{
+ return (action,row,{db,period,actor,role,screen,finish,visibleRows,practiceLot='',batch={scope:'all',months:1},checkedLots=new Set()})=>{
   const expect=(f,msg)=>async (v,form)=>{f(v,form);return finish(msg);};
   switch(action){
    case 'type-add':
@@ -323,7 +342,7 @@ export function operationHandler(ui){
      select('legal','Legal',options(['PPJB','AJB','Sertifikat']),u.legal||'',false)+
      dateField('guaranteeStart','Jaminan mulai',ui.model.dateLabel(u.guaranteeStart),false)+
      dateField('guaranteeEnd','Jaminan akhir',ui.model.dateLabel(u.guaranteeEnd),false),
-    expect(v=>ui.model.saveUnit(db,{...v,lot:u.lot},actor),'Unit disimpan.'));
+    expect(v=>saveLot(db,{...v,lot:u.lot},actor),'Unit disimpan.'));
    }
    case 'owner-add':
    case 'person-add':
@@ -339,9 +358,10 @@ export function operationHandler(ui){
      profile(p)+input('taxId','NPWP (fiktif)',p.taxId||'')+textarea('address','Alamat',p.address||'')+textarea('mailingAddress','Alamat surat',p.mailingAddress||'')+
      input('intercom','Interkom',p.intercom||'')+input('telkom','Telkom',p.telkom||'')+
      dateField('start','Tanggal mulai',ui.model.dateLabel(p.start)||today())+
-     (tenure?input('months','Masa sewa (bulan)', '', {type:'number',attrs:'min="1" max="120" step="1"'}):'')+
-     dateField('end','Tanggal akhir',ui.model.dateLabel(p.end),tenure),
-     expect(v=>ui.model.savePerson(db,{...v,lot:p.id?p.lot:v.lot,id:p.id,kind},actor),'Profil disimpan.'));
+     (tenure?input('months','Masa sewa (bulan)',leaseMonths(p),{type:'number',attrs:'min="1" max="120" step="1"'}):'')+
+     dateField('end','Tanggal akhir',ui.model.dateLabel(p.end),tenure)+
+     (tenure?'<small class="wide">Isi masa sewa untuk menghitung tanggal akhir, atau ketik tanggal akhir langsung. Hari terakhir tetap ditagihkan kepada penyewa.</small>':''),
+     expect(v=>saveResident(db,{...v,lot:p.id?p.lot:v.lot,id:p.id,kind},actor),'Profil disimpan.'));
     if(tenure){
      const f=form(), fields=f.elements;
      const calculate=()=>{
@@ -366,39 +386,32 @@ export function operationHandler(ui){
     const p=needRow(row);
     const card=m=>'<section class="profile-card wide">'+detail('Nama',m.name)+detail('Hubungan / peran',m.relation||m.kind)+
       detail('Tanggal lahir',o.dateLabel(m.dob))+detail('No. HP',m.phone)+detail('Email',m.email)+
-      detail('Jenis kelamin',m.sex)+detail('Agama',m.religion)+detail('KTP (fiktif)',m.citizenId)+(m.kind?detail('NPWP (fiktif)',m.taxId)+detail('Alamat',m.address)+detail('Alamat surat',m.mailingAddress)+detail('Mulai',o.dateLabel(m.start))+detail('Akhir',o.dateLabel(m.endedAt||m.end))+detail('Alasan keluar',m.endReason):'')+detail('Kartu akses',m.accessCard)+'</section>';
+      detail('Jenis kelamin',m.sex)+detail('Agama',m.religion)+detail('KTP (fiktif)',m.citizenId)+(m.kind?detail('NPWP (fiktif)',m.taxId)+detail('Alamat',m.address)+detail('Alamat surat',m.mailingAddress)+
+      detail('Mulai',o.dateLabel(m.start))+(m.kind==='Penyewa'?detail('Masa sewa (bulan)',leaseMonths(m)||'Tanggal manual'):'')+
+      detail('Akhir kontrak',o.dateLabel(m.end))+detail('Tanggal keluar',o.dateLabel(m.endedAt))+detail('Alasan keluar',m.endReason):'')+detail('Kartu akses',m.accessCard)+'</section>';
     const members=[...(p.members||[]),...(p.household||[]).map(name=>({name,relation:'Keluarga'}))];
-    return modal('Profil & Keluarga · '+p.lot,card(p)+members.map(card).join(''));
+    const show=(key,v)=>['start','end','dob'].includes(key)?o.dateLabel(v):v;
+    const changes=[...(p.profileHistory||[])].reverse().map(entry=>
+      '<section class="profile-card wide">'+detail('Diubah oleh',entry.actor)+detail('Waktu',d.dateTimeLabel(entry.at))+
+      entry.changes.map(c=>detail(profileLabels[c.key],(show(c.key,c.from)||'—')+' → '+(show(c.key,c.to)||'—'))).join('')+'</section>').join('');
+    const history=changes?'<details class="wide"><summary>Riwayat perubahan profil ('+p.profileHistory.length+')</summary>'+changes+'</details>':'';
+    return modal('Profil & Keluarga · '+p.lot,card(p)+history+members.map(card).join(''));
    }
    case 'person-end':{
     const p=activeResident(row);
     return modal('Terminate Lot · '+p.lot,detail('Penghuni',p.name)+dateField('day','Tanggal keluar',today())+
       textarea('reason','Alasan keluar','',true)+name('Dicatat oleh',actor),
-      expect(v=>ui.model.endPerson(db,p.id,v.day,actor,v.reason),'Penghuni dipindah ke riwayat.'));
+      expect(v=>endResident(db,p.id,v.day,actor,v.reason),'Penghuni dipindah ke riwayat.'));
    }
-   case 'add-invite':{
-    const u=needRow(row);
-    return modal('Undangan · '+u.lot,detail('Pemilik',u.name)+dateField('invited','Tanggal undangan',today()),
-     expect(v=>ui.model.saveHandover(db,{lot:u.lot,invite:true,invited:v.invited},actor),'Undangan dicatat.'));
-   }
+   case 'add-invite':
+   case 'edit-invite':
+   case 'add-handover':
+   case 'edit-handover':
+   case 'handover-history':
    case 'owner-handover':
    case 'check-handover':
-   case 'finish-handover':{
-    const lot=needRow(row).lot;
-    const h=operationsScreens.str.rows(db).find(x=>x.lot===lot);
-    if(h.str) throw Error('Serah terima sudah selesai.');
-    const complete=action!=='check-handover';
-    const checks=ui.model.handoverChecks.map(x=>'<label class="check-option"><input type="checkbox" name="checks" value="'+E(x)+'" '+(h.checks.includes(x)?'checked':'')+'> '+E(x)+'</label>').join('');
-    return modal((complete?'Selesaikan STR':'Checklist')+' · '+h.lot,detail('Pemilik',h.name)+detail(complete&&h.invitations.length?'Undangan terakhir':'Tipe unit',complete&&h.invitations.length?o.dateLabel(h.invitations.at(-1)):h.type)+
-     '<fieldset class="wide"><legend>Kelengkapan serah terima</legend>'+checks+'</fieldset>'+
-     (complete?dateField('completed','Tanggal STR',today())+name('Petugas STR',actor)+dateField('paidDate','Tanggal bayar IPL/SF','',false)+
-       input('paidPeriod','Periode pembayaran IPL/SF','',{type:'month'})+input('advanceMonths','Bulan dibayar','',plainNumber)+
-       input('nextMonths','Bulan berikutnya','',plainNumber)+input('keys','Jumlah kunci','',plainNumber)+
-       input('cards','Jumlah kartu akses','',plainNumber)+input('accessCard','Nomor kartu akses','')+
-       input('intercom','Interkom','')+input('telkom','Telkom',''):''),
-    expect((v,f)=>ui.model.saveHandover(db,{...v,lot:h.lot,complete,checks:f.getAll('checks')},actor),
-     complete?'Serah terima selesai.':'Checklist disimpan.'));
-   }
+   case 'finish-handover':
+    return handoverDialog(ui,db,action,row,actor,finish,practiceLot);
    case 'meter-add':
    case 'meter-edit':{
     const r=action==='meter-edit'?needRow(row):{};
@@ -428,59 +441,23 @@ export function operationHandler(ui){
      textarea('reason','Hasil pemeriksaan (minimal 10 karakter)', '',true)+name('Ditinjau oleh',actor),
      expect(v=>ui.model.confirmMeter(db,r.id,v.reason,actor,role),'Meter dikonfirmasi.'));
    }
-   case 'verify-str':{
-    const r=needRow(row);
-    const h=o.strHold(db,r.lot);
-    if(!h){
-      const review=db.handover.find(x=>x.lot===r.lot)?.reconciliations?.at(-1);
-      if(!review) throw Error('Tidak ada pembayaran STR yang menunggu pemeriksaan untuk '+r.lot+'.');
-      return modal('Rekonsiliasi STR · '+r.lot,detail('Petugas',review.actor)+detail('Tanggal',d.dateTimeLabel(review.at))+
-        detail('Keputusan',review.creditId==='none'?'Tidak ada prabayar':review.creditId)+detail('Referensi',review.reference)+
-        detail('Nilai IPL',money(review.amount))+detail('Catatan',review.reason));
-    }
-    const credits=db.credits.filter(c=>c.lot===r.lot&&!c.voided&&c.balance>0);
-    const choices=credits.map(c=>[c.id,c.id+' · '+c.reference+' · '+money(c.balance)+' · '+o.periodLabel(c.start)+'–'+o.periodLabel(c.end)]);
-    const [year,monthNo]=(h.paidPeriod||period).split('-').map(Number);
-    const end=new Date(Date.UTC(year,monthNo-1+Math.max((h.advanceMonths||1)-1,0),1)).toISOString().slice(0,7);
-    modal('Rekonsiliasi STR · '+r.lot,detail('Pemilik',r.owner)+detail('Dibayar pada',o.dateLabel(h.paidDate))+
-      detail('Periode awal STR',o.periodLabel(h.paidPeriod))+detail('Bulan dibayar',h.advanceMonths||'Belum diisi')+
-      '<p class="wide notice">Cocokkan bukti dan nilai IPL. Jangan masukkan SF sebagai kredit IPL. Jika ada SF dibayar di muka, tunda penerbitan sampai Finance menyelesaikannya.</p>'+
-      field('creditId','Hasil pemeriksaan','<select name="creditId" required>'+options([...choices,['new','Catat prabayar IPL baru'],['none','Tidak ada prabayar IPL/SF yang perlu dikreditkan']]).map(([id,label])=>'<option value="'+E(id)+'">'+E(label)+'</option>').join('')+'</select>',true,true)+
-      '<div class="wide" data-new-credit hidden><div class="form-grid">'+month('start','Periode awal',h.paidPeriod||period)+month('end','Periode akhir',end)+
-      rupiah('amount','Nilai IPL terverifikasi')+input('reference','Referensi bukti','',required)+'</div></div>'+
-      reason('Catatan pemeriksaan dan bukti (min. 5 karakter)')+name('Diperiksa oleh',actor),
-      async v=>{
-        // Apply linked credit and reconciliation together, with no orphaned credit on a rejected input.
-        const next=structuredClone(db);
-        if(v.creditId==='new'){
-          o.saveCredit(next,{...v,lot:r.lot},actor);
-          v.creditId=next.credits.at(-1).id;
-        }
-        o.reconcileSTR(next,{...v,lot:r.lot},actor);
-        Object.assign(db,next);
-        return finish('Pembayaran STR '+r.lot+' sudah diperiksa. Periksa kembali rincian sebelum Generate.');
-      },'Konfirmasi');
-    const f=form(), sub=f.querySelector('[data-new-credit]');
-    const toggle=()=>{
-      sub.hidden=f.elements.creditId.value!=='new';
-      for(const el of sub.querySelectorAll('input')) el.disabled=sub.hidden;
-    };
-    f.elements.creditId.addEventListener('change',toggle);toggle();
-    return;
-   }
+   case 'open-draft':return ui.openDraft(needRow(row));
+   case 'verify-str':return reviewHandover(ui,db,needRow(row),period,actor,finish);
    case 'view-month':{
-    const r=needRow(row), draft=o.activeDraft(db,r.lot,period);
+    const r=needRow(row), draft=o.activeDraft(db,r.lot,period,batch);
     const line=(label,value)=>'<tr><td>'+E(label)+'</td><td class="amount">'+E(money(value)||'—')+'</td></tr>';
     const use=(a,b,unit,rate)=>r.reading?(r.reading[a]/100)+' → '+(r.reading[b]/100)+' · '+((r.reading[b]-r.reading[a])/100)+' '+unit+(rate!=null?' × '+money(rate):''):'Belum ada';
     const stage=r.stale?'Draf berubah. Gunakan Undo Generate, lalu periksa dan Generate ulang.':r.strHold?'Pilih Rekonsiliasi STR untuk memeriksa pembayaran saat serah terima.':draft?'Pilih Post untuk menerbitkan draf ini, atau Undo Generate untuk menariknya.':r.state==='Siap'?'Pilih Generate untuk menyimpan draf.':'';
-    const lines=[['IPL',r.IPL],['SF',r.SF],['Kredit IPL',r.credit?-r.credit:r.credit],['Listrik',r.electricity],['Air',r.water],['PPN',r.tax],['Beban tetap',r.fixed],['PJU',r.pju],['Layanan (OT)',r.services]];
-    const services=o.chargeRows(db,period,r.lot).filter(c=>!c.voided);
+    const ipl=['all','ipl'].includes(batch.scope),we=['all','we'].includes(batch.scope),ot=['all','ot'].includes(batch.scope);
+    const lines=[...(ipl?[['IPL',r.IPL],['SF',r.SF],['Kredit IPL',r.credit?-r.credit:r.credit],['Kredit SF',r.sfCredit?-r.sfCredit:0]]:[]),
+      ...(we?[['Listrik',r.electricity],['Air',r.water],['PPN',r.tax],['Beban tetap',r.fixed],['PJU',r.pju]]:[]),...(ot?[['Layanan (OT)',r.services]]:[])];
+    const services=ot?o.chargeRows(db,period,r.lot).filter(c=>!c.voided):[];
     return modal('View · '+r.lot+' · '+o.periodLabel(period),
-      detail('Status',r.status)+detail('Penerima',r.recipient)+detail('Tipe / luas',r.type+(r.area?' · '+r.area+' m²':''))+detail('Jatuh tempo',o.dateLabel(r.due))+
+      detail('Jenis tagihan',scopeLabel(batch.scope))+detail('Jumlah bulan',batch.months)+detail('Status',r.status)+detail('Penerima',r.recipient)+detail('Tipe / luas',r.type+(r.area?' · '+r.area+' m²':''))+detail(batch.months>1?'Jatuh tempo pertama':'Jatuh tempo',o.dateLabel(r.due))+monthDetails(r,E)+
       (stage?'<p class="notice wide">'+E(stage)+'</p>':'')+
       (draft?detail(draft.id+' · '+draft.actor,d.dateTimeLabel(draft.at))+detail('Jumlah saat Generate',money(draft.preview.issueTotal)):'')+
-      detail('Tarif IPL/m²',money(r.rate.ipl))+detail('Tarif SF/m²',money(r.rate.sf))+
-      detail('Listrik (kWh)',use('e0','e1','kWh',r.tariffs?.electricity))+detail('Air (m³)',use('w0','w1','m³',r.tariffs?.water))+
+      (ipl&&batch.months===1?detail('Tarif IPL/m²',money(r.rate.ipl))+detail('Tarif SF/m²',money(r.rate.sf)):'')+
+      (we?detail('Listrik (kWh)',use('e0','e1','kWh',r.tariffs?.electricity))+detail('Air (m³)',use('w0','w1','m³',r.tariffs?.water)):'')+
       '<table class="invoice-lines wide"><tbody>'+lines.map(l=>line(...l)).join('')+'</tbody><tfoot>'+line('Sudah terbit',r.issuedTotal||0)+line('Akan terbit',r.issueTotal)+'</tfoot></table>'+
       (r.invoices.length?'<p class="wide">Sudah terbit · '+E(r.invoices.join(' · '))+'</p>':'')+
       (r.parts.length?'<div class="wide"><h3>Tagihan bulanan per penerima</h3><ul class="history">'+r.parts.map(p=>'<li>'+E(p.name+' · '+o.dateLabel(p.from)+' – '+o.dateLabel(p.to)+' · '+money(p.total))+'</li>').join('')+'</ul></div>':'')+
@@ -491,20 +468,21 @@ export function operationHandler(ui){
    case 'post-month':{
     const undo=action==='undo-month', post=action==='post-month';
     const stage=undo?'Undo Generate':post?'Post':'Generate';
-    const candidates=visibleRows??operationsScreens.ipl.rows(db,period);
+    const candidates=visibleRows??operationsScreens.ipl.rows(db,period,batch);
     const ls=candidates.filter(r=>undo?r.draftId:post?r.state==='Draf':r.state==='Siap');
-    if(row&&!ls.some(r=>r.lot===row.lot)) throw Error(row.lot+' · '+row.status+'. '+(row.stale?'Gunakan Undo Generate sebelum membuat draf baru.':row.strHold?'Periksa pembayaran STR.':row.draftId?'Pilih Post atau Undo Generate.':'Pilih unit yang sesuai untuk '+stage+'.'));
+    if(checkedLots.size&&[...checkedLots].some(l=>!ls.some(r=>r.lot===l)))throw Error('Pilih hanya unit yang sesuai untuk '+stage+'. Periksa status dan jenis tagihan.');
+    if(!checkedLots.size&&row&&!ls.some(r=>r.lot===row.lot)) throw Error(row.lot+' · '+row.status+'. '+(row.stale?'Gunakan Undo Generate sebelum membuat draf baru.':row.strHold?'Periksa pembayaran STR.':row.draftId?'Pilih Post atau Undo Generate.':'Pilih unit yang sesuai untuk '+stage+'.'));
     if(!ls.length) throw Error(undo?'Tidak ada draf aktif dalam hasil filter.':post?'Tidak ada draf siap dalam hasil filter. Lakukan Generate atau tarik draf yang berubah.':'Tidak ada unit siap dalam hasil filter. Periksa status dan periode.');
     const choices=ls.map(r=>{
-      const src=undo?o.activeDraft(db,r.lot,period).preview:r;
-      const sub=[...src.parts.map(p=>'MC '+p.name+' · '+money(p.total)),...src.charges.map(c=>'OT '+src.owner+' · '+c.reference+' · '+c.label+' · '+money(c.total))];
-      return '<label class="check-option"><input name="units" type="checkbox" value="'+E(r.lot)+'" '+(row?.lot===r.lot?'checked':'')+'> '+
+      const src=undo?o.activeDraft(db,r.lot,period,batch).preview:r;
+      const sub=[...src.parts.map(p=>'MC '+p.name+' · '+(batch.months>1?o.periodLabel(p.from.slice(0,7))+' · ':'')+money(p.total)),...src.charges.map(c=>'OT '+src.owner+' · '+c.reference+' · '+c.label+' · '+money(c.total))];
+      return '<label class="check-option"><input name="units" type="checkbox" value="'+E(r.lot)+'" '+((checkedLots.size?checkedLots.has(r.lot):row?.lot===r.lot)?'checked':'')+'> '+
         E([r.lot,r.draftId,money(src.issueTotal)].filter(Boolean).join(' · '))+'<small>'+E(sub.join(' / '))+'</small>'+
         (src.note?'<small class="warn">'+E(src.note)+'</small>':'')+'</label>';
     }).join('');
     const help=undo?'Draf akan ditarik. Invoice yang sudah terbit tidak berubah.':
-      post?'Invoice MC dan OT yang dipilih akan terbit dan masuk ke Debtor Account.':'Draf menyatukan IPL/SF, utilitas dan layanan yang siap. Saldo belum berubah sampai Post.';
-    modal(stage+' · '+o.periodLabel(period),'<p class="notice wide">'+help+'</p><fieldset class="wide" style="min-width:0"><legend>Unit dalam hasil filter</legend>'+
+      post?'Invoice terbit per periode dan penerima, lalu masuk ke Debtor Account.':'Saldo belum berubah sampai Post. Periksa kembali nilai dan penerima.';
+    modal(stage+' · '+o.periodLabel(period),'<p class="notice wide"><strong>'+E(scopeLabel(batch.scope))+' · '+batch.months+' bulan</strong><br>'+help+'</p><fieldset class="wide" style="min-width:0"><legend>Unit dalam hasil filter</legend>'+
       '<label class="check-option"><input type="checkbox" data-toggle-batch> Pilih semua ('+ls.length+')</label>'+
       '<div class="batch-choices">'+choices+'</div></fieldset><strong class="wide" role="status" data-total></strong>'+
       (undo?reason('Alasan penarikan (min. 5 karakter)'):'')+name('Petugas',actor),
@@ -512,18 +490,18 @@ export function operationHandler(ui){
         const lots=f.getAll('units');
         if(!lots.length) throw Error('Pilih unit terlebih dahulu.');
         if(undo){
-          o.undoDraft(db,period,lots,v.reason,actor);
-          return finish(lots.length+' draf ditarik. Tinjau ulang sebelum Generate.');
+          const pulled=o.undoDraft(db,period,lots,v.reason,actor,batch);
+          return finish(pulled.length+' draf ditarik. Tinjau ulang sebelum Generate.');
         }
         if(post){
-          const issued=o.postDraft(db,period,lots,actor);
+          const issued=o.postDraft(db,period,lots,actor,batch);
           return finish(issued.length+' invoice terbit. Lihat Daftar Invoice atau Debtor Account untuk saldo.');
         }
-        const drafts=o.generateDraft(db,period,lots,actor);
+        const drafts=o.generateDraft(db,period,lots,actor,batch);
         return finish(drafts.length+' draf dibuat. Periksa dengan View, lalu pilih Post atau Undo Generate.');
       },stage);
     const f=form(), toggle=f.querySelector('[data-toggle-batch]'), boxes=[...f.querySelectorAll('[name="units"]')];
-    const totals=ls.map(r=>undo?o.activeDraft(db,r.lot,period).preview.issueTotal:r.issueTotal);
+    const totals=ls.map(r=>undo?o.activeDraft(db,r.lot,period,batch).preview.issueTotal:r.issueTotal);
     const update=()=>{
       const n=boxes.filter(b=>b.checked).length;
       toggle.checked=n===boxes.length;toggle.indeterminate=n>0&&!toggle.checked;
@@ -583,9 +561,9 @@ export function operationHandler(ui){
       expect(v=>ui.model.saveBreak(db,{...v,lot:u.lot},actor),'Periode IPL break diperbarui.'));
    }
    case 'credit-save':
-    return modal('Prabayar IPL',lot(selectedLot(row))+month('start','Periode awal',period)+month('end','Periode akhir',period)+
+    return modal('Prabayar IPL/SF',lot(selectedLot(row))+select('component','Komponen',[['ipl','IPL'],['sf','SF']],'ipl')+month('start','Periode awal',period)+month('end','Periode akhir',period)+
       rupiah('amount','Jumlah prabayar')+input('reference','Referensi pembayaran','',required),
-     expect(v=>ui.model.saveCredit(db,v,actor),'Prabayar IPL disimpan.'));
+     expect(v=>ui.model.saveCredit(db,v,actor),'Prabayar disimpan.'));
    case 'view-statement':
    case 'print-statement':{
     const a=needRow(row), print=action==='print-statement';
@@ -649,7 +627,7 @@ export function operationHandler(ui){
     const history=[...db.payments.filter(p=>p.invoice===i.id).map(p=>['Pembayaran '+p.reference+' · '+o.dateLabel(p.date),p]),
       ...db.creditNotes.filter(n=>n.invoice===i.id).map(n=>['Nota kredit '+n.id+' · '+o.dateLabel(n.date)+' · '+n.reason,n])]
       .map(([label,r])=>'<li>'+E(label+' · '+ui.currency(r.amount)+' · '+r.actor)+(r.voided?'<small class="warn">Dibatalkan '+E(d.dateTimeLabel(r.voided.at)+' oleh '+r.voided.actor+': '+r.voided.reason)+'</small>':'')+'</li>').join('');
-    return modal('Invoice Demo · '+i.id,detail('Unit',i.lot)+detail('Penerima',i.recipient)+detail('Periode',i.from?o.dateLabel(i.from)+' – '+o.dateLabel(i.to):o.periodLabel(i.period))+
+    return modal('Invoice Demo · '+i.id,detail('Unit',i.lot)+detail('Jenis',billLabel(i))+detail('Penerima',i.recipient)+detail('Periode',i.from?o.dateLabel(i.from)+' – '+o.dateLabel(i.to):o.periodLabel(i.period))+
       detail('Jatuh tempo',o.dateLabel(i.due))+detail('Status',o.invoiceStatus(i))+detail('Diterbitkan oleh',i.issuer)+
       (i.voided?'<div class="notice wide warn">Dibatalkan '+E(d.dateTimeLabel(i.voided.at)+' oleh '+i.voided.actor+': '+i.voided.reason)+'</div>':'')+
       '<table class="invoice-lines wide"><tbody>'+invoiceLines(i).map(x=>line(...x)).join('')+'</tbody><tfoot>'+invoiceTotals(i).map(x=>line(...x)).join('')+'</tfoot></table>'+

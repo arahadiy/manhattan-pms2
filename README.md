@@ -1,9 +1,13 @@
-# Manhattan PMS v2.5
+# Manhattan PMS v2.5.1
 
 Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
 
-- Draf IPL/SF dan WE dipakai bersama agar tagihan bulanan tidak terbit dua kali. Post menghasilkan MC dan, jika ada layanan, OT terpisah. Jika data berubah, tarik draf dan Generate ulang.
-- Klaim prabayar STR menahan penerbitan sampai Finance menghubungkannya ke kredit IPL terverifikasi atau mendokumentasikan ketiadaan kredit. Rekonsiliasi SF terpisah harus selesai sebelum melanjutkan. Beban tetap dan PJU berupa nominal bulanan opsional, awal Rp0.
+- **Finance** dapat menerbitkan IPL/SF untuk 1–12 bulan per unit tanpa menunggu meter. Pilih **Generate Invoice WE** untuk air dan listrik. Opsi **Gabungan** tetap tersedia untuk satu bulan. Layanan dapat diproses melalui pilihan **OT**. Hindari data asli di situs publik ini.
+- **Daftar Draf** membuka kembali jenis dan rentang asli. Satu bulan menghasilkan satu tagihan per penerima dan kelompok biaya. Sistem menolak komponen yang sudah terbit. Jika data berubah, tarik draf dengan **Undo Generate** lalu periksa dan buat ulang. Uji dengan beberapa unit dahulu karena kapasitas penyimpanan demo terbatas.
+- **Rekonsiliasi STR** mencocokkan referensi dan nilai IPL serta SF secara terpisah sebelum tagihan terkait dapat diterbitkan. Beban tetap dan PJU berupa nominal bulanan opsional, awal Rp0.
+- **CS** mencatat rujukan sebelum STR dalam **Rujukan Developer/CR**. Hubungi PIC di luar aplikasi dan catat konfirmasinya di sini. Laporan setelah STR dapat dibuatkan WO melalui **BUAT WO** atau **Work Order → Tambah → Eksternal** setelah verifikasi dan penentuan tujuan.
+- **Serah Terima** menerima input berdasarkan nomor unit. Koreksi undangan dan STR menyimpan petugas, waktu, alasan dan perubahan nilai. Riwayat penyewa juga menyimpan masa sewa, tanggal kontrak dan perubahan profil.
+- **Engineering** dapat melihat Debtor Account, mutasi dan rincian invoice. Hak pencatatan pembayaran dan penerbitan tetap pada Finance serta Master.
 - Statement of Account mengelompokkan invoice lintas periode berdasarkan unit, nama debitur dan peran. Virtual Account hanya untuk latihan. Hasil cetak masih contoh.
 
 **PMS2 adalah demo Tenant Request, Work Order, tenancy, serah terima, Housekeeping, meter dan penagihan bulanan Manhattan. Gunakan data fiktif.**

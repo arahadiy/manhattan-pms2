@@ -119,11 +119,12 @@ export function createPractice(seed,now=new Date()) {
     const day=dayOffset(1,12);
     const req=d.addRequest(db,{date:day,lot:unit.lot,name:unit.name,reporter:'Pemilik',category,
       description,via:i===0?'WhatsApp':d.channels[random(d.channels.length)]});
+    if(req.id.startsWith('CR')){if(i===1) cases.referral=req.id;continue;}
     if(i===0) cases.request=req.id;
     if(i===4) cases.otherRequest=req.id;
     if(i===0||i===4||i===14) continue;
     d.verifyRequest(db,req.id,{date:day,by:actor});
-    if(i===1||i===6) continue;
+    if(i===6) continue;
     const dept=i===3?'Engineering':d.categories.find(c=>c.name===category).dept;
     d.routeRequest(db,req.id,dept);
     const wo=d.createWO(db,req.id,{date:day,subCategory});
@@ -215,6 +216,7 @@ export function practiceGuide(db,role) {
       ['search','Cari unit dan cek penghuni','lot-master',c.rented,'Cocokkan kode tower, lantai dan tipe. Periksa pemilik dan status STR.'],
       ['route','Verifikasi laporan lain',request?.closedBy?'done':'open',request?.id,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
       ['family','Catat anggota keluarga','active',c.intake,'Pilih profil pemilik unit dan tambah satu anggota keluarga fiktif. Periksa profilnya.',db.people.some(p=>p.lot===c.intake&&p.members?.length)],
+      ...(c.referral?[['cr','Cek rujukan sebelum STR','referrals',c.referral,'Laporan sebelum STR masuk ke Developer/CR. Catat PIC dan konfirmasi simulasi. Tidak ada pengiriman pesan.',db.referrals?.find(r=>r.id===c.referral)?.resolution]]:[]),
       ['handover','Selesaikan latihan STR','str',c.invite,'Pilih unit yang sudah diundang. Isi checklist, petugas, dan jumlah kunci serta kartu akses.',db.units.find(u=>u.lot===c.invite)?.str],
     ],
     eng:[
@@ -225,8 +227,10 @@ export function practiceGuide(db,role) {
     ],
     fin:[
       ...(c.prepaid?[['cek-str','Rekonsiliasi STR · prabayar tiga bulan','ipl',c.prepaid,
-        'Bukti latihan SIM-STR-03 mencatat pembayaran IPL '+d.money(c.prepaidAmount)+' untuk tiga bulan. Coba Generate sebelum verifikasi. Kemudian pilih Rekonsiliasi STR dan catat prabayar IPL baru sesuai bukti. Periksa potongan lewat View.',
+        'Bukti latihan SIM-STR-03 mencatat pembayaran IPL '+d.money(c.prepaidAmount)+' untuk tiga bulan. Coba Generate sebelum verifikasi. Kemudian pilih Rekonsiliasi STR dan catat prabayar IPL baru sesuai bukti. Pilih tanpa prabayar SF. Periksa potongan lewat View.',
         !o.strHold(db,c.prepaid)&&db.handover.find(h=>h.lot===c.prepaid)?.reconciliations?.at(-1)?.creditId!=='none']]:[]),
+      ['split-ipl','Tagih IPL/SF tanpa menunggu meter','ipl',c.missing,'Pilih 3 bulan, lalu View. Coba Generate dan Undo Generate sebelum Post. Meter dan utilitas tetap terpisah.',match(c.missing,period).some(i=>i.scope==='ipl')],
+      ['split-we','Periksa WE secara terpisah','we',c.missing,'Setelah Engineering mencatat meter periode ini, buka View dan cocokkan pemakaian. Generate dan Post hanya untuk WE.',match(c.missing,period).some(i=>i.scope==='we')],
       ['review','Pisahkan unit siap dan tahanan','ipl','', 'Cari '+c.ready+' untuk contoh siap dan '+c.flagged+' untuk pemakaian listrik 3.200 kWh. Minta SPV memeriksa bukti jika masih berstatus Tinjau SPV.'],
       ['recipient','Periksa penerima dan potongan','ipl',c.rented,'Bandingkan penerima penyewa di '+c.rented+', IPL break di '+c.promo+', dan kredit IPL di '+c.credit+'.'],
       ['issue','Terbitkan invoice yang siap','ipl',c.ready,'Pilih unit, lakukan Generate, periksa nilai IPL, utilitas, dan layanan, lalu Post.',match(c.ready,period).some(i=>i.kind==='MC')],

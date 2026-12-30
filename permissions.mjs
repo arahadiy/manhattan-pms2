@@ -13,11 +13,12 @@ const table=groups=>Object.fromEntries(groups.flatMap(([roles,names])=>names.map
 const screenRoles=table([
   [[...everyone,'hk'],['home','practice']],
   [everyone,['items','open','done','wo','closed','report']],
-  [tenancy,['lot-type','lot-master','active','inactive','owners','renters']],
+  [tenancy,['referrals','lot-type','lot-master','active','inactive','owners','renters']],
   [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
   [['eng'],['handover-list']],
   [['eng','fin','master'],['meters','ipl','we']],
-  [finance,['accounts','debtor','payments','credit-notes','charges','credits']],
+  [['eng','fin','master'],['accounts','debtor']],
+  [finance,['drafts','payments','credit-notes','charges','credits']],
   [housekeeping,['hk-contracts']],
   [master,['unit-rates','utility-rates']],
 ]);
@@ -26,7 +27,7 @@ const orderActions=['wo-edit','reply','assign','lines','close','department'];
 const actionRoles=table([
   [[...everyone,'hk'],['export','export-grid']],
   [everyone,['request-view','wo-view','print','print-completion']],
-  [tenancy,['request-add','verify','to-eng','to-cs','create-wo']],
+  [tenancy,['resolve-referral','refer-old','add-handover','edit-handover','edit-invite','request-add','verify','to-eng','to-cs','create-wo']],
   [workOrders,['wo-add',...orderActions]],
   [tenancy,['unit-edit','owner-add','person-add','renter-add','person-edit','person-end','member-add','person-details',
     'owner-handover','add-invite','check-handover','finish-handover']],
@@ -35,8 +36,9 @@ const actionRoles=table([
   [['eng','fin','master'],['meter-photos']],
   [['eng','fin','master'],['view-month']],
   [['cs','master','fin','eng'],['handover-view']],
-  [['cs','fin','master'],['print-handover','print-invite','print-handover-report']],
-  [finance,['view-statement','print-statement','account-va','undo-month','post-month','verify-str','issue-month','service-add','charge-void','break-save','credit-save','credit-void','view-invoice','print-invoice',
+  [['cs','fin','master'],['handover-history','print-handover','print-invite','print-handover-report']],
+  [['eng','fin','master'],['view-statement','view-invoice']],
+  [finance,['open-draft','print-statement','account-va','undo-month','post-month','verify-str','issue-month','service-add','charge-void','break-save','credit-save','credit-void','print-invoice',
     'pay-invoice','invoice-void','credit-note','credit-note-void','payment-reverse']],
   [housekeeping,['contract-add','contract-end','contract-void']],
 ]);
