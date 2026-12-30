@@ -14,7 +14,8 @@ const billingScreen=()=>screen==='ipl'||screen==='we';
 let focusQueue='', tower='', strFrom='', strTo='';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
-const key = 'manhattan-pms2-demo-data-v1';
+import {readLocal,writeLocal,subscribeLocal} from './local-store.mjs';
+import {isProof,storeProofs,loadProof} from './proofs.mjs';
 const practiceKey = 'manhattan-pms2-practice-v25';
 function seedDemo() {
   const data=operations.upgrade(d.seed());
@@ -28,12 +29,9 @@ function seedDemo() {
   operations.saveMeter(data,{lot:'P8A',period,date,e0:'600',e1:'3800',w0:'25',w1:'31'},'QA Engineering','eng');
   return data;
 }
-function read() {
-  try {
-    const saved=JSON.parse(localStorage.getItem(key));
-    if(saved&&['units','requests','orders','items'].every(k=>Array.isArray(saved[k]))) return saved;
-  } catch { /* Invalid local demo data falls back to the sample workspace. */ }
-  return seedDemo();
+async function readWorkspace(code){
+  const result=code?await syncRoom(code):await readLocal();
+  return {revision:result.revision,state:operations.upgrade(result.state??seedDemo())};
 }
 const practiceUsers=[...demoUsers,{role:'hk',name:'QA Housekeeping',label:'Housekeeping'}];
 function readPractice(){
@@ -45,11 +43,19 @@ function readPractice(){
 }
 const restoredPractice=readPractice();
 let practiceMode=Boolean(restoredPractice), workspaceVersion=0, practiceLot='';
-let db=operations.upgrade(restoredPractice||read());
+let room=savedRoom(),revision=0,persisting=false,loadingRoom=false,loadError='',pendingDevice=0;
+let db;
+if(restoredPractice)db=operations.upgrade(restoredPractice);
+else{
+  app.innerHTML='<main class="workspace"><p class="notice" role="status">Membuka data Manhattan…</p></main>';
+  try{({state:db,revision}=await readWorkspace(room));}
+  catch(error){loadError=error.message;db={};}
+}
 let user=practiceMode?practiceUsers.find(u=>u.role===db.practice.role)||null:getDemoUser();
 let screen=practiceMode?'practice':'home', selected='', page=1, size=25;
 let filters = {}, quick = '', message = '', isError = false, period = db.practice?.period||operations.currentPeriod();
-let room = savedRoom(), revision = 0, persisting = false, loadingRoom = false;
+const storageState=()=>practiceMode?'Latihan · tab ini':(room?'Ruang bersama':'Perangkat ini')+' · versi '+revision;
+
 let year = d.dateJakarta().slice(-4), from = '', until = '';
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const E = escape;
@@ -79,7 +85,7 @@ const current = () => {
 const tone = status => ({ [d.statuses[0]]:'awaiting',[d.statuses[1]]:'review',[d.statuses[2]]:'progress',[d.statuses[3]]:'done',Pending:'review' }[status] || 'review');
 const badge = status => `<span class="status ${tone(status)}">${E(status)}</span>`;
 const safeAttachment = f => typeof f?.data === "string" && /^data:(?:image\/(?:png|jpeg|gif|webp)|application\/(?:pdf|octet-stream)|text\/plain);base64,[a-z0-9+/=]+$/i.test(f.data);
-const attach = file => safeAttachment(file) ? `<a class="file-link" download="${E(file.name)}" href="${E(file.data)}">${E(file.name)}</a>` : E(file?.name || file || '—');
+const attach = file => isProof(file)?`<button type="button" class="file-link" data-proof="${E(JSON.stringify(file))}">${E(file.name)}</button>`:safeAttachment(file) ? `<a class="file-link" download="${E(file.name)}" href="${E(file.data)}">${E(file.name)}</a>` : E(file?.name || file || '—');
 function shell(content) {
   const hkOnly=practiceMode&&user?.role==='hk';
   const practiceBanner=practiceMode?`<div class="practice-banner"><div><strong>MODE LATIHAN</strong><span>Data fiktif · ${E(db.practice.period)} · tersimpan di tab ini</span></div>
@@ -88,7 +94,7 @@ function shell(content) {
   const navigation=user?`<nav class="menu" id="main-menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
     ${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group('Serah Terima Unit',[...handoverCs,...handoverEng])}
     ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.5.1</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo','WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.5.1 · Demo</strong><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.5.2</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo','WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('open','Complain',requests().length)+counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Mode Latihan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.5.2 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>CS menangani laporan untuk unit yang sudah STR. Untuk unit yang belum STR: Developer/CR.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
 const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
@@ -268,7 +274,11 @@ function home() {
   ${deskSummary(db,user.role,period,operationsScreens,E)}<div class="panel-title"><h2>Ringkasan Tenant Request</h2></div><div class="status-grid">${d.statuses.map(s=>`<button type="button" class="status-card" data-screen="${s===d.statuses[3]?'done':'open'}" data-status-filter="${E(s)}">${badge(s)}<strong>${db.requests.filter(r=>!r.referredTo&&r.status===s).length}</strong></button>`).join('')}</div></section>`;
 }
 function render() {
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.5.1</div><h1>Masuk ke demo</h1><p>Demo publik. Gunakan data fiktif saja. Pilih Master untuk ringkasan GM atau mulai latihan Q7A dengan kasus kebocoran dari laporan hingga pembayaran.</p><div class="login-actions">${practiceMode?'':btn('start-case','Mulai latihan Q7A','','primary')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  if(loadError){
+    app.innerHTML='<main class="workspace"><section class="login-panel"><h1>Data belum dapat dibuka</h1><p role="alert">'+E(loadError)+'</p><p>Tidak ada data yang diganti. Periksa koneksi atau izin penyimpanan lalu coba lagi.</p>'+
+      btn('retry-storage','Muat ulang','','primary')+(room?btn('open-device','Buka data perangkat'):'')+'</section></main>';return;
+  }
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.5.2</div><h1>Masuk ke demo</h1><p>Demo publik. Gunakan data fiktif saja. Pilih Master untuk ringkasan GM atau mulai latihan Q7A dengan kasus kebocoran dari laporan hingga pembayaran.</p><div class="login-actions">${practiceMode?'':btn('start-case','Mulai latihan Q7A','','primary')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
   shell(screen==='practice'&&practiceMode?practicePage():screen==='home'?home():screen in toolbarFor||screen in operationsScreens?grid():`<section class="panel"><div class="panel-title"><h1>${E(titleFor[screen])}</h1></div><div class="notice"><strong>Belum tersedia dalam demo ini.</strong><p>Fokus draft ini adalah alur laporan penghuni sampai Work Order ditutup. Buka menu Customer Services untuk mencoba.</p></div></section>`);
   rows();
 }
@@ -304,7 +314,12 @@ function modal(title, body, submit, label='Simpan') {
     const button=form.querySelector('[type=submit]');
     if(persisting)return;
     button.disabled=true;
-    const snapshot=JSON.stringify(db);
+    // Large ledgers already have a committed copy. Re-read that copy only on failure.
+    const snapshot=practiceMode||(!room&&!revision)||db.invoices.length<1500?JSON.stringify(db):null;
+    const baseRevision=revision;
+    const source=room;
+    const before=button.textContent;button.textContent='Memproses…';
+    form.setAttribute('aria-busy','true');
     try {
       const f=new FormData(form), values=Object.fromEntries(f.entries());
       for(const name of Object.keys(values)){
@@ -323,14 +338,25 @@ function modal(title, body, submit, label='Simpan') {
       }
       await submit(values,f);
     }catch(err){
-      if(err.status===409){ dialog.close(); message=err.message;isError=true;render();return; }
+      if(err.status===409&&err.refreshed){dialog.close();message=err.message;isError=true;render();return;}
       // Operation callbacks retain the workspace object when a user retries a form.
-      const original=operations.upgrade(JSON.parse(snapshot));
+      let original;
+      if(snapshot)original=operations.upgrade(JSON.parse(snapshot));
+      else {
+        try{
+          const fresh=await readWorkspace(source);
+          if(fresh.revision!==baseRevision){
+            revision=fresh.revision;db=fresh.state;
+            dialog.close();message='Data terbaru dimuat. Periksa status transaksi sebelum mengulang.';isError=true;render();return;
+          }
+          original=fresh.state;
+        }catch(e){loadError=e.message;dialog.close();render();return;}
+      }
       for(const k of Object.keys(db))if(!(k in original))delete db[k];
       Object.assign(db,original);
       const el=dialog.querySelector('#form-error');
-      if(el){el.textContent=err.name==='QuotaExceededError'?'Penyimpanan demo penuh. Perubahan ini tidak tersimpan. Kurangi jumlah unit, bulan atau ukuran berkas.':err.message;el.hidden=false;el.scrollIntoView({block:'nearest'});}
-    }finally{button.disabled=false;}
+      if(el){el.textContent=err.name==='QuotaExceededError'?'Penyimpanan perangkat penuh. Perubahan ini belum tersimpan. Periksa ruang kosong perangkat tanpa menghapus data situs.':err.message;el.hidden=false;el.scrollIntoView({block:'nearest'});}
+    }finally{button.disabled=false;button.textContent=before;form.removeAttribute('aria-busy');}
   });
 }
 // Photos are resized (longest side 1280 px, JPEG) before saving, so a phone photo of several MB
@@ -362,10 +388,11 @@ function enterPractice(role){
   workspaceVersion++; practiceMode=true; db=next; period=next.practice.period;
   dialog.close(); go('practice');
 }
-function exitPractice(){
+async function exitPractice(){
+  const restored=await readWorkspace(room);
   sessionStorage.removeItem(practiceKey);
   workspaceVersion++; practiceMode=false;
-  db=operations.upgrade(read()); revision=0; period=operations.currentPeriod();
+  db=restored.state;revision=restored.revision;period=operations.currentPeriod();
   user=getDemoUser(); dialog.close(); go('home'); void refreshRoom();
 }
 function practicePrompt(action){
@@ -395,21 +422,25 @@ function navigatePractice(id){
 }
 async function saveChanges(){
   if(practiceMode){storePractice(db);return;}
-  if(!room){localStorage.setItem(key,JSON.stringify(db));return;}
-  if(!revision) throw Error('Muat ruang bersama sebelum menyimpan perubahan.');
+  if(room&&!revision)throw Error('Muat ruang bersama sebelum menyimpan perubahan.');
+  if(loadError||persisting)throw Error('Data belum siap disimpan.');
   persisting=true;
+  const label=document.querySelector('#storage-state');
+  if(label)label.textContent='Menyimpan…';
   try {
-    const saved=await syncRoom(room,'PUT',{state:db,revision});
-    revision=saved.revision;
-  } catch(error) {
+    if(!room)await storeProofs(db,'');
+    const result=room?await syncRoom(room,'PUT',{state:db,revision}):await writeLocal(db,revision);
+    revision=result.revision;
+  } catch(error){
     if(error.status===409){
-      let latest;
-      try{latest=await syncRoom(room);}catch{error.status=503;throw error;}
-      db=operations.upgrade(latest.state);
-      revision=latest.revision;
+      try{
+        const current=await readWorkspace(room);
+        db=current.state;revision=current.revision;error.refreshed=true;
+        error.message='Data terbaru dimuat. Perubahan Anda belum tersimpan. Periksa kembali sebelum mencoba lagi.';
+      }catch{error.status=503;}
     }
     throw error;
-  } finally {persisting=false;}
+  }finally{persisting=false;if(label)label.textContent=storageState();}
 }
 async function finish(text) {
   await saveChanges();
@@ -424,42 +455,62 @@ async function finish(text) {
   dialog.close(); message=text;isError=false;render();
 }
 async function refreshRoom(){
-  if(practiceMode||!room||persisting||loadingRoom||dialog.open) return;
+  if(loadError||practiceMode||persisting||loadingRoom||dialog.open||(!room&&pendingDevice<=revision))return;
   loadingRoom=true;
-  const code=room, version=workspaceVersion;
-  try {
-    const fresh=await syncRoom(code);
+  const code=room,version=workspaceVersion;
+  try{
+    const fresh=code?await syncRoom(code,'GET',{revision}):await readLocal();
     if(!practiceMode&&version===workspaceVersion&&room===code&&fresh.revision>revision&&!persisting&&!dialog.open){
-      db=operations.upgrade(fresh.state);
-      revision=fresh.revision;
-      render();
+      db=operations.upgrade(fresh.state);revision=fresh.revision;render();
     }
-  } catch { /* The existing screen remains usable during a failed background refresh. */ }
-  finally{loadingRoom=false;}
+    const el=document.querySelector('#storage-state');if(el)el.textContent=storageState();
+  }catch{
+    const el=document.querySelector('#storage-state');if(el)el.textContent='Sinkronisasi tertunda. Periksa koneksi.';
+  }finally{loadingRoom=false;}
+}
+function storageInfo(){
+ const dates=db.invoices.map(r=>r.period).sort();
+ const range=dates.length?operations.periodLabel(dates[0])+' – '+operations.periodLabel(dates.at(-1)):'Belum ada invoice';
+ const usage=room&&syncRoom.usage(room,revision);
+ let capacity='';
+ if(usage){
+  const {pages,maxPages,bytes,maxBytes}=usage;
+  const occupied=Math.max(pages/maxPages,bytes/maxBytes);
+  const mib=n=>(n/1048576).toLocaleString('id-ID',{maximumFractionDigits:2});
+  capacity=detail('Data ruang tanpa lampiran',mib(bytes)+' / '+mib(maxBytes)+' MiB')+
+    detail('Blok terpakai',pages.toLocaleString('id-ID')+' / '+maxPages.toLocaleString('id-ID'));
+  if(occupied>=0.8)capacity+='<p class="wide notice">Kapasitas ruang hampir penuh. Hubungi pengelola sebelum menerbitkan tagihan berikutnya.</p>';
+ }
+ return detail('Penyimpanan',storageState())+detail('Periode tagihan',range)+capacity+
+        detail('Invoice',db.invoices.length.toLocaleString('id-ID'))+detail('Pembayaran',db.payments.length.toLocaleString('id-ID'));
 }
 function roomDialog(){
   if(room){
-    modal('Ruang Demo Bersama',input('share','Kode ruang',room,{attrs:'readonly'} )+
+    modal('Ruang Demo Bersama',storageInfo()+input('share','Kode ruang',room,{attrs:'readonly'} )+
       '<p class="wide muted">Bagikan kode hanya kepada peserta demo. Perubahan ruang terlihat di perangkat lain yang menggunakan kode ini.</p>'+
       '<button type="button" class="button wide" data-leave-room>Keluar dari ruang</button>',null);
-    dialog.querySelector('[data-leave-room]').addEventListener('click',()=>{
-      room='';revision=0;rememberRoom('');db=operations.upgrade(read());dialog.close();render();
+    dialog.querySelector('[data-leave-room]').addEventListener('click',async()=>{
+      try{
+        const local=await readWorkspace('');
+        rememberRoom('');workspaceVersion++;room='';db=local.state;revision=local.revision;dialog.close();go('home');
+      }catch(error){const el=dialog.querySelector('#form-error');el.textContent=error.message;el.hidden=false;}
     });
     return;
   }
-  modal('Sinkronisasi Demo',input('code','Kode ruang (kosong untuk membuat ruang baru)','',{attrs:'autocomplete="off" spellcheck="false"'})+
-    '<p class="wide muted">Gunakan hanya data simulasi. Buat kode ruang untuk menyinkronkan perangkat, atau masukkan kode yang dibagikan kepada Anda.</p>',
+  modal('Sinkronisasi Demo',storageInfo()+input('code','Kode ruang (kosong untuk membuat ruang baru)','',{attrs:'autocomplete="off" spellcheck="false"'})+
+    '<p class="wide muted">Gunakan data fiktif saja. Kosongkan kode untuk menyalin data perangkat dan lampirannya ke ruang bersama baru. Masukkan kode ruang untuk membuka data yang sudah tersimpan di server. Simpan kode agar ruang dapat dibuka dari perangkat lain.</p>',
     async v=>{
       const code=v.code.trim().toLowerCase()||roomCode();
       if(!validRoom(code))throw Error('Kode ruang tidak valid.');
+      let next;
       if(v.code.trim()){
-        const remote=await syncRoom(code);
-        db=operations.upgrade(remote.state);revision=remote.revision;
+        next=await readWorkspace(code);
       }else{
         const created=await syncRoom(code,'POST',{state:db,revision:0});
-        revision=created.revision;
+        next={state:db,revision:created.revision};
       }
-      room=code;rememberRoom(room);dialog.close();render();roomDialog();
+      try{rememberRoom(code);}catch{ /* The code remains visible for manual reopening. */ }
+      workspaceVersion++;room=code;db=next.state;revision=next.revision;dialog.close();go('home');roomDialog();
     },'Buka Ruang');
 }
 
@@ -522,12 +573,12 @@ function verify(r){
   });
 }
 async function route(r,dept) {
-  const before=structuredClone(db);
+  const before={...r};
   try {
     d.routeRequest(db,r.id,dept);
     await finish(`${r.id} diteruskan ke ${dept} · CS masih perlu memilih BUAT WO agar pekerjaan masuk antrean.`);
   } catch (err) {
-    if(err.status!==409) db=before;
+    if(!err.refreshed)Object.assign(r,before);
     inform(err.message,true);
   }
 }
@@ -537,12 +588,12 @@ async function requestRowAction(action,id) {
   selected=id;
   if(action==='refer-old'){referOld(r);return;}
   if(action==='create-wo'){openCreateWO(r);return;}
-  const before=structuredClone(db);
+  const before={...r};
   try {
     d.routeRequest(db,id,action==='to-eng'?'Engineering':'CS');
     await finish(`${id} diteruskan ke ${action==='to-eng'?'Engineering':'CS'} · CS masih perlu memilih BUAT WO agar pekerjaan masuk antrean.`);
   } catch (err) {
-    if(err.status!==409) db=before;
+    if(!err.refreshed)Object.assign(r,before);
     inform(err.message,true);
   }
 }
@@ -705,6 +756,13 @@ function woView(o) {
     (closing?detail('Mulai',`${closing.startDate} ${closing.startTime}`)+detail('Penutupan',`${closing.closeDate} ${closing.closeTime}`)+detail('Ditutup Oleh',closing.by)+detail('Tindakan',closing.action)+detail('Tanda tangan',closing.signedAt?closing.by:'')+`<div class="field wide"><span>Foto pekerjaan</span><div>Sebelum · ${attach(closing.beforePhoto)}</div><div>Sesudah · ${attach(closing.photo)}</div></div>`:'')+
     (o.replies?.length?`<div class="field wide"><span>Riwayat Tanggapan</span>${o.replies.map(r=>`<div class="notice"><strong>${E(r.by)} · ${E(r.date)}</strong><p>${E(r.text)}</p>${attach(r.attachment)}</div>`).join('')}</div>`:''));
 }
+async function printCompletion(o){
+  try{
+    const closing={...o.closing};
+    for(const key of ['photo','beforePhoto'])if(isProof(closing[key]))closing[key]=await loadProof(closing[key],room);
+    print({...o,closing},true);
+  }catch(error){inform(error.message,true);}
+}
 function print(o,completion=false) {
   const sheet=document.querySelector('#print-sheet');
   sheet.innerHTML=`<header><h1>Manhattan Condominium Medan</h1><p>WORK ORDER · ${practiceMode?'MODE LATIHAN':'DOKUMEN DEMO'}</p></header><h2>${E(o.id)}</h2><div class="form-grid">${detail('No. Unit',o.lot)+detail('Nama',o.name)+detail('Tanggal',o.date)+detail('Diminta Oleh',o.requestBy)}</div><h3>Uraian</h3><p>${E(o.description)}</p><h3>Item & Service</h3>${itemTable(o)}`;
@@ -750,7 +808,14 @@ const handleOperation = operationHandler({modal,input,dateField,select,options,t
  model:operations,currency:d.money,download,printInvoice,showPrint,
  openInvoice:i=>{dialog.close();period=i.period;go('debtor');quick=i.id;selected=i.id;render();},replaceState:v=>{db=v;}});
 
-app.addEventListener('click', e=>{
+app.addEventListener('click', async e=>{
+  if(loadError){
+    const id=e.target.closest('[data-action]')?.dataset.action;
+    if(id==='open-device')rememberRoom('');
+    if(id==='open-device'||id==='retry-storage')location.reload();
+    return;
+  }
+  if(persisting)return;
   if(e.target.closest('[data-pick-lot]'))return;
   const linked=e.target.closest('[data-open-wo]');
   if(linked){openLinkedWO(linked.dataset.openWo);return;}
@@ -852,7 +917,11 @@ app.addEventListener('click', e=>{
         });
         return;
       }
-      handleOperation(action,active,{db,period,screen,batch,checkedLots,actor:user.name,role:user.role,finish,practiceLot,visibleRows});
+      let record=active;
+      if(action==='meter-photos'&&record?.photos){
+        record={...record,photos:await Promise.all(record.photos.map(f=>isProof(f)?loadProof(f,room):f))};
+      }
+      handleOperation(action,record,{db,period,screen,batch,checkedLots,actor:user.name,role:user.role,finish,practiceLot,visibleRows});
     }
     catch(error){inform(error.message,true);}
     return;
@@ -880,7 +949,7 @@ app.addEventListener('click', e=>{
     case 'lines':lines(r);break;
     case 'close':closing(r);break;
     case 'print':print(r);break;
-    case 'print-completion':print(r,true);break;
+    case 'print-completion':printCompletion(r);break;
   }
 });
 function selectRow(row){
@@ -946,7 +1015,18 @@ app.addEventListener('submit',e=>{
   if(lo&&hi&&lo>hi){inform('Tanggal awal tidak boleh melebihi tanggal akhir.',true);return;}
   from=f;until=u;message='';page=1;selected='';rows();
 });
-dialog.addEventListener('click', e=>{
+dialog.addEventListener('cancel',e=>{if(dialog.querySelector('[aria-busy=true]'))e.preventDefault();});
+dialog.addEventListener('click', async e=>{
+  if(dialog.querySelector('[aria-busy=true]'))return;
+  const proof=e.target.closest('[data-proof]');
+  if(proof){
+    try{
+      const f=await loadProof(JSON.parse(proof.dataset.proof),room);
+      if(!safeAttachment(f))throw Error('Lampiran ini tidak dapat diunduh.');
+      const link=document.createElement('a');link.download=f.name;link.href=f.data;link.click();
+    }catch(error){const el=dialog.querySelector('#form-error');el.textContent=error.message;el.hidden=false;}
+    return;
+  }
   const linked=e.target.closest('[data-open-wo]');
   if(linked){openLinkedWO(linked.dataset.openWo);return;}
   if(e.target.closest('[data-dialog="cancel"]'))dialog.close();});
@@ -987,9 +1067,8 @@ render();
 if(typeof window!=='undefined'){
   window.addEventListener('resize',syncScrollHint);
   window.addEventListener('focus',()=>{void refreshRoom();});
-  window.addEventListener('storage',event=>{
-    if(!practiceMode&&!room&&event.key===key&&!dialog.open&&!persisting){db=operations.upgrade(read());render();}
-  });
+  subscribeLocal(next=>{pendingDevice=Math.max(pendingDevice,next);void refreshRoom();});
+  dialog.addEventListener('close',()=>{void refreshRoom();});
   setInterval(()=>{if(!document.hidden)void refreshRoom();},5000);
   void refreshRoom();
 }

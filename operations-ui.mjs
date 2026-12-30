@@ -30,11 +30,11 @@ const profileCols=[col('Tanggal lahir',r=>o.dateLabel(r.dob)),col('Jenis kelamin
 const ownershipActions=[['person-edit','Ubah Profil','✎'],['member-add','Tambah Anggota','＋'],['person-details','Lihat Profil / Keluarga','◉'],['person-end','Terminate Lot','✓']];
 // Keep the original recipient on historical invoices, even after a sale or tenant change.
 export function accountRows(db,asOf=d.dateKey(d.dateJakarta())) {
-  const map=new Map();
+  const map=new Map(), banks=new Map((db.accountVAs||[]).map(v=>[v.id,v.banks]));
   function account(lot,recipient,party='Pemilik'){
     const id=JSON.stringify([lot,recipient,party]);
     if(!map.has(id)) map.set(id,{id,lot,recipient,party,invoices:[],balance:0,total:0,paid:0,credited:0,overdue:0,
-      vas:db.accountVAs?.find(v=>v.id===id)?.banks||[]});
+      vas:banks.get(id)||[]});
     return map.get(id);
   }
   for(const u of db.units) if(u.name) account(u.lot,u.name);
@@ -56,14 +56,19 @@ export function accountRows(db,asOf=d.dateKey(d.dateJakarta())) {
 const batchActions=[['view-month','View','◉'],['issue-month','Generate','＋'],['undo-month','Undo Generate','↶'],['post-month','Post','✓'],['verify-str','Rekonsiliasi STR','✓']];
 const meterCol=(title,key,prev)=>col(title,r=>r.reading?(r.reading[key]-(prev?r.reading[prev]:0))/100:'');
 function billingRows(db,period,batch={scope:'all',months:1}){
-  const active=new Set([...db.meters,...db.invoices,...(db.drafts||[]).filter(r=>!r.postedAt&&!r.voided)].filter(x=>x.period===period).concat(o.chargeRows(db,period)).map(x=>x.lot));
-  return db.units.filter(u=>u.name||active.has(u.lot)).map(u=>{
-    const preview=o.billingPreview(db,u.lot,period,batch);
-    const active=o.activeInvoices(db,u.lot,period);
+  const byLot=o.billingByLot(db);
+  const activeLots=new Set(o.chargeRows(db,period).map(x=>x.lot));
+  for(const rows of [db.meters,db.invoices,db.drafts||[]])for(const x of rows){
+    if(x.period===period&&(rows!==db.drafts||!x.postedAt&&!x.voided))activeLots.add(x.lot);
+  }
+  return db.units.filter(u=>u.name||activeLots.has(u.lot)).map(u=>{
+    const ledger=byLot.get(u.lot);
+    const preview=o.billingPreview(ledger,u.lot,period,batch);
+    const active=o.activeInvoices(ledger,u.lot,period);
     const issued=active.find(i=>o.coversComponent(i,'ipl'));
     const we=active.find(i=>o.coversComponent(i,'we'));
-    const m=db.meters.find(r=>r.lot===u.lot&&r.period===period);
-    const rate=issued?(issued.rates||{}):o.rateFor(db,u.lot,period);
+    const m=ledger.meters.find(r=>r.period===period);
+    const rate=issued?(issued.rates||{}):o.rateFor(ledger,u.lot,period);
     // An issued utility invoice keeps the original tariffs, even when the catalogue later changes.
     const reading=we?we.reading:preview.reading||m;
     const tariffs=we?we.tariffs:preview.tariffs||o.utilityRateFor(db,period);
@@ -135,7 +140,10 @@ export const operationsScreens = {
   payments:{columns:[col('No. Unit',(r)=>r.lot),col('Status',recordStatus),col('No. Pembayaran','id'),col('No. Invoice','invoice'),col('Penerima','recipient'),col('Tgl Bayar',r=>o.dateLabel(r.date)),
     cash('Jumlah','amount'),col('Referensi','reference'),col('Petugas','actor'),...reversal],
     toolbar:[['payment-reverse','Batalkan Pembayaran','×']],
-    rows:db=>db.payments.map(p=>{const inv=db.invoices.find(i=>i.id===p.invoice);return {...p,lot:inv?.lot,recipient:inv?.recipient};}).reverse()},
+    rows:db=>{
+      const byId=new Map(db.invoices.map(i=>[i.id,i]));
+      return db.payments.map(p=>{const inv=byId.get(p.invoice);return {...p,lot:inv?.lot,recipient:inv?.recipient};}).reverse();
+    }},
   'credit-notes':{columns:[col('No. Unit','lot'),col('Status',recordStatus),col('No. Nota Kredit','id'),col('No. Invoice','invoice'),col('Penerima','recipient'),col('Tanggal',r=>o.dateLabel(r.date)),
     cash('Jumlah','amount'),col('Alasan Koreksi','reason'),col('Petugas','actor'),col('Alasan Batal',r=>r.voided?.reason),col('Dibatalkan Oleh',r=>r.voided?.actor)],
     toolbar:[['credit-note-void','Batalkan Nota Kredit','×']],rows:db=>[...db.creditNotes].reverse()},
@@ -249,7 +257,11 @@ export function previewCSV(db,screen,text,actor,role) {
   const keys=header.map(x=>aliases[x.trim().toLowerCase()]);
   const required=({ 'lot-master':['lot','owner'],active:['lot','kind','name','start'],meters:shape.columns,items:shape.columns })[screen];
   if(keys.some(k=>!k)||new Set(keys).size!==keys.length||required.some(k=>!keys.includes(k))) throw Error('Kolom CSV berbeda dari template.');
-  const draft=structuredClone(db), seen=new Set();
+  // Keep the full invoice and draft history out of the import scratch copy. Only
+  // the collections that can be written by each importer need a detached copy.
+  const draft={...db,audit:db.audit.slice()}, seen=new Set(), readings=[];
+  const targets={active:['people','units','ownership'],'lot-master':['people','units','ownership'],items:['items'],meters:[]};
+  for(const key of targets[screen])draft[key]=structuredClone(db[key]);
   const errors=[];
   for(const [i,cells] of rows.entries()) {
     try {
@@ -260,12 +272,14 @@ export function previewCSV(db,screen,text,actor,role) {
       const key=[data.lot||data.code,data.period,data.name,data.start].map(o.normalizeCode).join('|');
       if(seen.has(key)) throw Error('Baris ganda.');
       seen.add(key);
-      shape.apply(draft,data,actor,role);
+      if(screen==='meters')readings.push(data);
+      else shape.apply(draft,data,actor,role);
     } catch (e) {
       errors.push('Baris '+(i+2)+': '+e.message);
     }
   }
   if(errors.length) throw Error(errors.slice(0,5).join(' · '));
+  if(readings.length)o.saveMeterBatch(draft,readings,actor,role);
   return {draft,count:rows.length};
 }
 export function stringifyCSV(rows) {
@@ -473,8 +487,11 @@ export function operationHandler(ui){
     if(checkedLots.size&&[...checkedLots].some(l=>!ls.some(r=>r.lot===l)))throw Error('Pilih hanya unit yang sesuai untuk '+stage+'. Periksa status dan jenis tagihan.');
     if(!checkedLots.size&&row&&!ls.some(r=>r.lot===row.lot)) throw Error(row.lot+' · '+row.status+'. '+(row.stale?'Gunakan Undo Generate sebelum membuat draf baru.':row.strHold?'Periksa pembayaran STR.':row.draftId?'Pilih Post atau Undo Generate.':'Pilih unit yang sesuai untuk '+stage+'.'));
     if(!ls.length) throw Error(undo?'Tidak ada draf aktif dalam hasil filter.':post?'Tidak ada draf siap dalam hasil filter. Lakukan Generate atau tarik draf yang berubah.':'Tidak ada unit siap dalam hasil filter. Periksa status dan periode.');
+    const open=undo?o.billingByLot(db,['drafts']):null;
+    const totals=[];
     const choices=ls.map(r=>{
-      const src=undo?o.activeDraft(db,r.lot,period,batch).preview:r;
+      const src=undo?o.activeDraft(open.get(r.lot),r.lot,period,batch).preview:r;
+      totals.push(src.issueTotal);
       const sub=[...src.parts.map(p=>'MC '+p.name+' · '+(batch.months>1?o.periodLabel(p.from.slice(0,7))+' · ':'')+money(p.total)),...src.charges.map(c=>'OT '+src.owner+' · '+c.reference+' · '+c.label+' · '+money(c.total))];
       return '<label class="check-option"><input name="units" type="checkbox" value="'+E(r.lot)+'" '+((checkedLots.size?checkedLots.has(r.lot):row?.lot===r.lot)?'checked':'')+'> '+
         E([r.lot,r.draftId,money(src.issueTotal)].filter(Boolean).join(' · '))+'<small>'+E(sub.join(' / '))+'</small>'+
@@ -501,7 +518,6 @@ export function operationHandler(ui){
         return finish(drafts.length+' draf dibuat. Periksa dengan View, lalu pilih Post atau Undo Generate.');
       },stage);
     const f=form(), toggle=f.querySelector('[data-toggle-batch]'), boxes=[...f.querySelectorAll('[name="units"]')];
-    const totals=ls.map(r=>undo?o.activeDraft(db,r.lot,period,batch).preview.issueTotal:r.issueTotal);
     const update=()=>{
       const n=boxes.filter(b=>b.checked).length;
       toggle.checked=n===boxes.length;toggle.indeterminate=n>0&&!toggle.checked;
@@ -568,10 +584,11 @@ export function operationHandler(ui){
    case 'print-statement':{
     const a=needRow(row), print=action==='print-statement';
     const amountCell=n=>'<td class="amount">'+E(d.money(n))+'</td>';
+    const byInvoice=new Map(a.invoices.map(i=>[i.id,[]]));
+    for(const p of db.payments)if(!p.voided)byInvoice.get(p.invoice)?.push({...p,label:'Pembayaran '+p.reference});
+    for(const n of db.creditNotes)if(!n.voided)byInvoice.get(n.invoice)?.push({...n,label:'Nota kredit '+n.id});
     const records=a.invoices.map((i,index)=>{
-      const moves=[...db.payments.filter(p=>!p.voided&&p.invoice===i.id).map(p=>({...p,label:'Pembayaran '+p.reference})),
-        ...db.creditNotes.filter(n=>!n.voided&&n.invoice===i.id).map(n=>({...n,label:'Nota kredit '+n.id}))]
-        .sort((x,y)=>x.date.localeCompare(y.date));
+      const moves=byInvoice.get(i.id).sort((x,y)=>x.date.localeCompare(y.date));
       const link=print||!ui.openInvoice?E(i.id):'<button type="button" class="button" data-invoice-index="'+index+'">'+E(i.id)+'</button>';
       return '<tr><td>'+link+'<br><small>'+E(o.periodLabel(i.period)+' · jatuh tempo '+o.dateLabel(i.due))+'</small></td>'+
         amountCell(i.total)+amountCell(o.outstanding(i))+'</tr>'+
@@ -703,7 +720,7 @@ export function operationHandler(ui){
    case 'import-csv':{
     modal('Pra-tinjau Impor CSV',field('csv','Pilih CSV dari Excel','<input type="file" name="csv" id="import-operations-csv" accept=".csv,text/csv" required>',true,true)+
       '<p class="wide muted" id="csv-preview" role="status">Periksa hasil sebelum menyimpan.</p>',async(_,form)=>{
-       const f=form.elements.csv.files[0];
+       const f=form.get('csv');
        if(!f||f.size>500000) throw Error('Pilih CSV maksimal 500 KB.');
        const result=previewCSV(db,screen,await f.text(),actor,role);
        ui.replaceState(result.draft);

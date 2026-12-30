@@ -7,6 +7,7 @@ import { roomRequest } from './worker/room.mjs';
 
 const storage = new DatabaseSync(':memory:');
 storage.exec((await readFile(new URL('./migrations/0000_pms2_demo.sql', import.meta.url),'utf8')));
+storage.exec(await readFile(new URL('./migrations/0001_ledger_pages.sql', import.meta.url),'utf8'));
 const db = {
  prepare(sql) {return {bind(...args){return {sql,args};}};},
  async batch(statements){
@@ -25,11 +26,17 @@ const db = {
  }
 };
 
+const files=new Map();
+const bucket={
+ async head(key){return files.has(key)?{}:null;},
+ async get(key){return files.has(key)?{text:async()=>files.get(key)}:null;},
+ async put(key,value){files.set(key,value);}
+};
 const assetTypes = new Map([
   ['/index.html', 'text/html; charset=utf-8'],
   ['/style.css', 'text/css; charset=utf-8'],
   ['/app.mjs', 'text/javascript; charset=utf-8'],
-  ...['handover','tenancy','batch-ui'].map(name=>['/'+name+'.mjs', 'text/javascript; charset=utf-8']),
+  ...['handover','tenancy','batch-ui','pages','local-store','proofs'].map(name=>['/'+name+'.mjs', 'text/javascript; charset=utf-8']),
   ['/desk.mjs', 'text/javascript; charset=utf-8'],
   ['/domain.mjs', 'text/javascript; charset=utf-8'],
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],
@@ -67,7 +74,7 @@ createServer(async (request, response) => {
       for(const [key,value] of Object.entries(request.headers)) headers.set(key,String(value));
       const response=await roomRequest(new Request('http://'+request.headers.host+'/api/demo-room',{
        method:request.method,headers,...(['POST','PUT'].includes(request.method)?{body:Buffer.concat(parts)}:{})
-      }),db);
+      }),db,bucket);
       send(response.status,Object.fromEntries(response.headers),Buffer.from(await response.arrayBuffer()));
     }catch(e){
       console.error(e.name);

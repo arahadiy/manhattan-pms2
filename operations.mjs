@@ -1,3 +1,4 @@
+import {isImageProof} from './proofs.mjs';
 import { dateJakarta, dateKey, parseMoney, saveItem, itemRate, isPackage, isBillable, legacyUnitTypes } from './domain.mjs';
 
 export const unitStates = ['Belum siap', 'Standard ready', 'Furnished ready', 'Show unit', 'Jaminan sewa'];
@@ -117,7 +118,11 @@ function dateWithin(value,label,{min,minReason,max=today(),maxReason='tidak bole
 const tenYearsAgo=()=>(Number(today().slice(0,4))-10)+today().slice(4,8)+'01';
 // Start once per synchronous write so a full-year batch need not rescan every prior ID per invoice.
 function sequence(rows) {
-  let last=rows.reduce((n,row)=>Math.max(n,Number(String(row.id).split('-').at(-1))||0),0);
+  let last=0;
+  for(const r of rows){
+    const key=String(r.id);
+    last=Math.max(last,Number(key.slice(key.lastIndexOf('-')+1))||0);
+  }
   return prefix=>prefix+'-'+String(++last).padStart(4,'0');
 }
 const id=(rows,prefix)=>sequence(rows)(prefix);
@@ -482,8 +487,7 @@ function meterFlags(row,previous) {
   return names;
 }
 // A corrected reading changes what the next month should open with, so an earlier approval no longer holds.
-function recheckNextMeter(db,row,actor) {
-  const next=db.meters.filter(r=>r.lot===row.lot&&r.period>row.period).sort((a,b)=>a.period.localeCompare(b.period))[0];
+function recheckNextMeter(db,row,actor,next) {
   if(!next) return;
   const flags=meterFlags(next,row);
   if(!flags.length&&!next.flags.length) return;
@@ -491,7 +495,7 @@ function recheckNextMeter(db,row,actor) {
   Object.assign(next,{flags,confirmed:'',confirmedBy:''});
   writeAudit(db,'periksa ulang meter',next.id,actor,'Koreksi periode '+row.period);
 }
-export const meterPhoto=f=>typeof f?.data==='string'&&/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(f.data);
+export const meterPhoto=f=>isImageProof(f)||typeof f?.data==='string'&&/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(f.data);
 export function saveMeter(db,input,actor,role='eng') {
   const u=lotOf(db,input.lot);
   const bound=monthBounds(input.period);
@@ -502,25 +506,52 @@ export function saveMeter(db,input,actor,role='eng') {
   if (e1<e0||w1<w0) throw Error('Meter akhir tidak boleh kurang dari meter awal.');
   const photos=[input.ePhoto||null,input.wPhoto||null];
   if(photos.some(f=>f&&!meterPhoto(f))) throw Error('Foto meter harus berupa gambar JPG, PNG, GIF atau WebP.');
-  const previous=db.meters.filter(r=>r.lot===u.lot&&r.period<input.period).sort((a,b)=>b.period.localeCompare(a.period))[0];
   const key=u.lot+'|'+input.period;
-  const old=db.meters.find(x=>x.id===key);
+  let previous,old,next;
+  for(const reading of db.meters){
+    if(reading.lot!==u.lot)continue;
+    if(reading.id===key)old=reading;
+    if(reading.period<input.period&&(!previous||reading.period>previous.period))previous=reading;
+    if(reading.period>input.period&&(!next||reading.period<next.period))next=reading;
+  }
   if(old&&!input.edit) throw Error('Meter periode ini sudah ada. Pilih Koreksi.');
   if(input.edit&&input.edit!==key) throw Error('Koreksi hanya berlaku untuk unit dan periode yang dipilih.');
   const row={id:key,lot:u.lot,period:input.period,date:readDate,e0,e1,w0,w1,flags:meterFlags({e0,e1,w0,w1},previous),actor,actorRole:role,
     confirmed:'',confirmedBy:'',photos,
-    history:old?[...(old.history||[]),{date:old.date,e0:old.e0,e1:old.e1,w0:old.w0,w1:old.w1,actor:old.actor,confirmed:old.confirmed}]:[]};
+    history:old?[...(old.history||[]),{date:old.date,e0:old.e0,e1:old.e1,w0:old.w0,w1:old.w1,actor:old.actor,confirmed:old.confirmed,photos:old.photos}]:[]};
   const changed=!old||['e0','e1','w0','w1'].some(k=>old[k]!==row[k]);
   // Check before mutating either reading. A later invoice depends on this baseline.
   if(changed) {
-    const next=db.meters.filter(r=>r.lot===u.lot&&r.period>row.period).sort((a,b)=>a.period.localeCompare(b.period))[0];
     const locked=next&&activeInvoices(db,u.lot,next.period).find(i=>coversComponent(i,'we'));
     if(locked) throw Error('Rekonsiliasi meter '+next.period+' diperlukan. Batalkan invoice '+locked.id+' sebelum mengubah periode sebelumnya.');
   }
   if (old) Object.assign(old,row); else db.meters.push(row);
   writeAudit(db,old?'koreksi meter':'baca meter',key,actor);
-  if(changed) recheckNextMeter(db,row,actor);
+  if(changed) recheckNextMeter(db,row,actor,next);
   return row;
+}
+// CSV batches use the same checks as manual entry. A correction may flag the next
+// reading, so stage those rows as well. Never mutate the live ledger on a failed import.
+export function saveMeterBatch(db,inputs,actor,role='eng') {
+  const stage={...db,meters:db.meters.map(m=>({...m})),audit:[]};
+  const byLot=billingByLot(stage,['meters','invoices']);
+  const rows=[], errors=[];
+  for(const [index,input] of inputs.entries()){
+    try{
+      const lot=lotOf(stage,input.lot).lot;
+      const unit=byLot.get(lot);
+      const saved=saveMeter(unit,input,actor,role);
+      if(!input.edit) stage.meters.push(saved);
+      rows.push(saved);
+    }catch(e){
+      errors.push('Baris '+(index+2)+': '+e.message);
+      if(errors.length===5)break;
+    }
+  }
+  if(errors.length)throw Error(errors.join(' · '));
+  db.meters=stage.meters;
+  for(const entry of stage.audit) db.audit.push(entry);
+  return rows;
 }
 // Only Engineering could log meters before actorRole was stored, so an unlabelled reading is theirs.
 export function meterReviewBlock(r,actor,role) {
@@ -576,7 +607,8 @@ export function contractCycles(contract,period) {
 export function chargeRows(db,period,lot='') {
   monthBounds(period);
   const wanted=x=>!lot||x.lot===lot;
-  const billed=new Map(db.invoices.filter(i=>!i.voided).flatMap(i=>(i.charges||[]).map(c=>[c.id,i.id])));
+  const billed=new Map();
+  for(const i of db.invoices) if(!i.voided&&i.charges?.length) for(const c of i.charges)billed.set(c.id,i.id);
   const rows=db.charges.filter(c=>c.period===period&&wanted(c)).map(c=>({...c,source:'Manual'}));
   const keyed=new Set(db.charges.filter(c=>!c.voided).map(c=>[c.lot,normalizeCode(c.reference),c.code].join('|')));
   for(const order of db.orders.filter(x=>x.closing&&wanted(x)&&dateKey(x.closing.closeDate).startsWith(period))) {
@@ -819,8 +851,27 @@ function batchLots(db,period,lots,actor) {
   if(!Array.isArray(lots)||!lots.length) throw Error('Pilih tagihan siap atau draf terlebih dahulu.');
   return [...new Set(lots.map(lot=>lotOf(db,lot).lot))];
 }
+// One short-lived index per grid or transaction. Keep record references so that
+// posting and undo preserve history. Rebuild on each call after changes or reloads.
+// Full history for a single lot matters for service deduplication and rollover credits.
+const billingTables=['invoices','meters','drafts','credits','charges','contracts','orders','people','handover'];
+export function billingByLot(db,tables=billingTables) {
+  const byLot=new Map();
+  for(const unit of db.units){
+    const scoped={...db,units:[unit]};
+    for(const key of tables) scoped[key]=[];
+    byLot.set(unit.lot,scoped);
+  }
+  for(const key of tables) for(const row of db[key]||[]){
+    if(key==='drafts'&&(row.postedAt||row.voided))continue;
+    byLot.get(row.lot)?.[key].push(row);
+  }
+  return byLot;
+}
 function readyRows(db,period,lots,actor,range) {
-  const rows=batchLots(db,period,lots,actor).map(lot=>billingPreview(db,lot,period,range));
+  const selected=batchLots(db,period,lots,actor);
+  const index=selected.length>1?billingByLot(db):null;
+  const rows=selected.map(lot=>billingPreview(index?.get(lot)||db,lot,period,range));
   if(rows.some(r=>r.state!=='Siap')) throw Error('Pilih tagihan siap. Muat ulang untuk melihat perubahan.');
   if(!Number.isSafeInteger(sumOf(rows,'issueTotal'))||rows.some(r=>!Number.isSafeInteger(r.issueTotal)||r.issueTotal<0)) throw Error('Nilai tagihan melampaui batas Rupiah.');
   return rows.flatMap(({draftId,stale,...preview})=>preview.monthly||[preview]);
@@ -837,15 +888,15 @@ export function generateDraft(db,period,lots,actor,options) {
     return record;
   });
 }
-function selectedDrafts(db,period,lots,actor,range) {
+function selectedDrafts(db,period,lots,actor,range,index) {
   return batchLots(db,period,lots,actor).flatMap(lot=>{
-    const {drafts,overlap}=draftGroup(db,lot,range);
+    const {drafts,overlap}=draftGroup(index.get(lot),lot,range);
     if(overlap||!drafts.length) throw Error('Pilih draf aktif. Draf '+lot+' tidak ada, berbeda periode atau sudah diproses.');
     return drafts;
   });
 }
 export function undoDraft(db,period,lots,reason,actor,options) {
-  const rows=selectedDrafts(db,period,lots,actor,batchRange(period,options)), mark=voidMark(reason,actor);
+  const rows=selectedDrafts(db,period,lots,actor,batchRange(period,options),billingByLot(db,['drafts'])), mark=voidMark(reason,actor);
   for(const draft of rows) {
     draft.voided={...mark};
     writeAudit(db,'undo generate',draft.id,actor,mark.reason);
@@ -854,17 +905,23 @@ export function undoDraft(db,period,lots,reason,actor,options) {
 }
 export function postDraft(db,period,lots,actor,options) {
   const range=batchRange(period,options);
-  const drafts=selectedDrafts(db,period,lots,actor,range);
+  const byLot=billingByLot(db);
+  const drafts=selectedDrafts(db,period,lots,actor,range,byLot);
   // Recompute all selected units and months before any invoice, audit event or balance change.
-  const rows=[...new Set(drafts.map(d=>d.lot))].flatMap(lot=>monthlyPreviews(db,lot,range));
+  const rows=[...new Set(drafts.map(d=>d.lot))].flatMap(lot=>monthlyPreviews(byLot.get(lot),lot,range));
   for(const [i,row] of rows.entries()) {
     if(row.state!=='Siap'||changed(drafts[i],row)) throw Error('Draf '+row.lot+' berubah. Lakukan Undo Generate, tinjau dan Generate ulang.');
   }
   if(!Number.isSafeInteger(sumOf(rows,'issueTotal'))) throw Error('Nilai tagihan melampaui batas Rupiah.');
   const saved=issueRows(db,rows,actor);
-  const postedAt=new Date().toISOString();
+  const postedAt=new Date().toISOString(), groups=new Map();
+  for(const inv of saved){
+    const key=inv.lot+'|'+inv.period;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(inv);
+  }
   for(const draft of drafts) {
-    const invoices=saved.filter(inv=>inv.lot===draft.lot&&inv.period===draft.period);
+    const invoices=groups.get(draft.lot+'|'+draft.period)||[];
     for(const invoice of invoices) invoice.draftId=draft.id;
     Object.assign(draft,{postedAt,postedBy:actor,invoices:invoices.map(i=>i.id)});
     writeAudit(db,'post draf',draft.id,actor,draft.invoices.join(', '));

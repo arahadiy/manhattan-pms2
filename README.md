@@ -1,9 +1,9 @@
-# Manhattan PMS v2.5.1
+# Manhattan PMS v2.5.2
 
 Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
 
 - **Finance** dapat menerbitkan IPL/SF untuk 1–12 bulan per unit tanpa menunggu meter. Pilih **Generate Invoice WE** untuk air dan listrik. Opsi **Gabungan** tetap tersedia untuk satu bulan. Layanan dapat diproses melalui pilihan **OT**. Hindari data asli di situs publik ini.
-- **Daftar Draf** membuka kembali jenis dan rentang asli. Satu bulan menghasilkan satu tagihan per penerima dan kelompok biaya. Sistem menolak komponen yang sudah terbit. Jika data berubah, tarik draf dengan **Undo Generate** lalu periksa dan buat ulang. Uji dengan beberapa unit dahulu karena kapasitas penyimpanan demo terbatas.
+- **Daftar Draf** membuka kembali jenis dan rentang asli. Satu bulan menghasilkan satu tagihan per penerima dan kelompok biaya. Sistem menolak komponen yang sudah terbit. Jika data berubah, tarik draf dengan **Undo Generate** lalu periksa dan buat ulang.
 - **Rekonsiliasi STR** mencocokkan referensi dan nilai IPL serta SF secara terpisah sebelum tagihan terkait dapat diterbitkan. Beban tetap dan PJU berupa nominal bulanan opsional, awal Rp0.
 - **CS** mencatat rujukan sebelum STR dalam **Rujukan Developer/CR**. Hubungi PIC di luar aplikasi dan catat konfirmasinya di sini. Laporan setelah STR dapat dibuatkan WO melalui **BUAT WO** atau **Work Order → Tambah → Eksternal** setelah verifikasi dan penentuan tujuan.
 - **Serah Terima** menerima input berdasarkan nomor unit. Koreksi undangan dan STR menyimpan petugas, waktu, alasan dan perubahan nilai. Riwayat penyewa juga menyimpan masa sewa, tanggal kontrak dan perubahan profil.
@@ -42,6 +42,14 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, 
 - **CSV.** Mulai dari Template CSV di Item Master, Lot Master, Active Tenant, atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
 - **Sinkronisasi.** Pilih Sinkronisasi untuk membuat ruang demo atau memasukkan kode yang sudah dibagikan. Peserta yang memegang kode dapat mengakses data ruang tersebut. Versi perubahan mencegah perangkat menimpa perubahan satu sama lain. Di server lokal ruang hanya bertahan selama proses server berjalan. Hosting menggunakan penyimpanan terpisah milik PMS2.
 
+## Penyimpanan dan kapasitas
+
+- **Perangkat ini** menggunakan IndexedDB. Saat pertama dibuka, data lokal v2.5.1 disalin tanpa menghapus salinan lama. Kuota mengikuti browser dan perangkat. Menghapus data situs akan menghapus data lokal.
+- **Ruang bersama** menggunakan blok terkompresi di D1. Kosongkan kode saat pertama membuat ruang untuk menyalin data perangkat. Simpan kodenya. Buka ruang yang sama di perangkat kedua untuk melihat perubahan. Data ruang lama beralih ke format baru saat perubahan berikutnya berhasil disimpan. Muat ulang seluruh tab lama sebelum menyunting.
+- Setiap penyimpanan mengirim blok yang berubah. Versi baru tersedia setelah semua blok diterima dan revisi diperiksa. Jika perangkat lain lebih dahulu menyimpan, muat ulang dan periksa hasilnya sebelum mengulang. Lampiran disimpan terpisah di perangkat atau R2 dan dibuka sesuai kebutuhan.
+- Pilih **Ruang bersama** untuk memeriksa jumlah invoice, pembayaran dan kapasitas. Batas demo per ruang adalah 64 MiB untuk data terkompresi yang dikodekan atau 4.096 blok, mana yang tercapai lebih dahulu. Peringatan muncul di dialog pada 80%. Data tetap dimuat ke memori perangkat saat ruang dibuka. Uji kapasitas lokal memakai riwayat fiktif 308 unit selama 120 bulan tanpa foto. Hasil bergantung pada isi transaksi dan perangkat.
+- Demo ini belum menyediakan akun operasional, manajemen hak akses produksi, atau prosedur pencadangan dan pemulihan untuk data asli.
+
 ## Mode Latihan
 
 - Masuk sebagai salah satu peran demo, lalu pilih **Mode Latihan**. Panduan berisi kasus untuk Tenant Relations, Engineering, Finance, Housekeeping, dan Master.
@@ -55,7 +63,10 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, 
 npm test
 npm run test:e2e
 node test/operations-browser.mjs
-node test/gm-browser.mjs\nnode test/practice-browser.mjs
+node test/gm-browser.mjs
+node test/practice-browser.mjs
+node scripts/test-capacity.mjs 10
+node scripts/test-capacity.mjs 10 split
 ```
 
 Tes browser memerlukan Playwright dan Chromium yang tersedia pada lingkungan pengujian; keduanya tidak diperlukan untuk menjalankan aplikasi.

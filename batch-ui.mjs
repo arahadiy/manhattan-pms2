@@ -1,5 +1,5 @@
 import {dateTimeLabel,money} from './domain.mjs';
-import {periodLabel,activeDraft,billingPreview,saveCredit,strHold,reconcileSTR} from './operations.mjs';
+import {periodLabel,billingByLot,activeDraft,billingPreview,saveCredit,strHold,reconcileSTR} from './operations.mjs';
 
 const scopeLabels={ipl:'IPL/SF',we:'WE · air dan listrik',all:'Gabungan · IPL/SF + WE + OT',ot:'OT · layanan'};
 export const scopeLabel=scope=>scopeLabels[scope||'all']||'Gabungan';
@@ -16,9 +16,12 @@ export function billingControls(screen,batch) {
 
 // A batch spanning several months appears once in the active draft queue.
 export function draftRows(db){
-  return (db.drafts||[]).filter(d=>!d.postedAt&&!d.voided&&(!d.start||d.period===d.start)).map(d=>{
-    const opts=draftOpts(d), combined=activeDraft(db,d.lot,d.period,opts);
-    const p=billingPreview(db,d.lot,d.period,opts);
+  const drafts=(db.drafts||[]).filter(d=>!d.postedAt&&!d.voided&&(!d.start||d.period===d.start));
+  if(!drafts.length)return [];
+  const byLot=billingByLot(db);
+  return drafts.map(d=>{
+    const ledger=byLot.get(d.lot), opts=draftOpts(d), combined=activeDraft(ledger,d.lot,d.period,opts);
+    const p=billingPreview(ledger,d.lot,d.period,opts);
     return {...d,months:opts.months,status:p.stale?'Draf berubah':combined?'Draf':'Periksa periode',
       label:scopeLabel(opts.scope),amount:combined?.preview.issueTotal??d.preview.issueTotal,created:dateTimeLabel(d.at)};
   }).reverse();
