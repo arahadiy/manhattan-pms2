@@ -29,13 +29,19 @@ function unitLabel(lot){
 // Print the amounts as issued. Later receipts, reversals and notes belong on the statement.
 function rowsFor(i){
   const rows=[];
-  const add=(name,value,notes=[])=>{
+  const add=(name,value,notes=[],bon=null)=>{
     if(!Number.isSafeInteger(value))throw Error('Nominal invoice tidak valid. Periksa rincian sebelum mencetak.');
-    if(value)rows.push({name,value,notes});
+    if(value||bon)rows.push({name,value,notes,bon});
   };
   const period=periodName(i.period);
   const tariff=i.tariffs||{}, m=i.reading;
   const ppju=Number(tariff.ppju)>0;
+  let usagePeriod=' Periode '+period;
+  if(m?.cycle===true){
+    const [year,month]=String(i.period).split('-').map(Number);
+    if(m.date)usagePeriod=' · Baca meter '+dateName(m.date);
+    else if(year&&months[month-1])usagePeriod=' Periode '+months[(month+10)%12]+' '+(month===1?year-1:year);
+  }
   function utility(key,label,prefix,unit,value){
     const min=m?.[prefix+'0'],max=m?.[prefix+'1'];
     const pct=key==='electricity'&&ppju?' + PPJU '+decimal.format(tariff.ppju)+'%':'';
@@ -47,7 +53,7 @@ function rowsFor(i){
         'Pemakaian        : '+decimal.format((max-min)/100)+' '+unit+formula+pct);
     }else if(pct)notes.push(pct);
     if(i.split&&i.days)notes.push('Bagian tagihan unit untuk '+i.days+' hari.');
-    add('Pemakaian '+label+' Periode '+period,value,notes);
+    add('Pemakaian '+label+usagePeriod,value,notes);
   }
   add('Iuran Pengelolaan Lingkungan '+period,i.IPL??0);
   add('Sinking Fund '+period,i.SF??0);
@@ -60,8 +66,14 @@ function rowsFor(i){
   add('Prabayar Sinking Fund '+period,-(i.sfCredit??0));
   for(const c of i.charges||[]){
     const label=c.label||c.description||c.code||'Layanan';
-    const units=c.qty==null?'':' x '+decimal.format(c.qty)+(c.quantityUnit?' '+c.quantityUnit:'');
-    add(label+units,c.total??Math.round(c.qty*c.rate),c.reference?['('+c.reference+')']:[]);
+    const qty=c.qty==null?'':decimal.format(c.qty)+(c.quantityUnit?' '+c.quantityUnit:'');
+    const cost=c.total??Math.round(c.qty*c.rate);
+    if(c.bonNumber!=null){
+      const date=String(c.serviceDate||'').split('-').reverse().join('/');
+      const stamp=['Bon '+String(c.bonNumber),date,c.source].filter(Boolean).join(' · ');
+      const units=[qty,Number.isFinite(c.rate)?'Rp. '+rupiah.format(c.rate):''].filter(Boolean).join(' × ');
+      add([label,units].filter(Boolean).join(' · '),cost,[],stamp);
+    }else add(label+(qty?' x '+qty:''),cost,c.reference?['('+c.reference+')']:[]);
   }
   for(const p of i.penalties||[]){
     const stage=roman[Number(p.stage)-1]||p.stage;
@@ -75,7 +87,8 @@ function rowsFor(i){
   return rows;
 }
 
-// Wrap long OT references without splitting the amount or reprinting it on the next page.
+// Budget for a 361pt description box on US Letter. The print stylesheet uses
+// the same row gap and line heights. Leave extra room for long names and credits.
 function wrap(line){
   const parts=[];
   let str=String(line).replace(/[\r\n\t]/g,' ');
@@ -87,17 +100,33 @@ function wrap(line){
   }
   return parts.concat(str);
 }
-function pagesFor(rows){
-  const pages=[[]];
+function pagesFor(rows,i,compact,reserve){
+  const pages=[[]],height=compact?12.5:14.6,gap=compact?5:12.7;
+  const limit=(i.priorBalance&&!i.voided?324:354)-reserve;
   let used=0;
-  rows.forEach(({name,value,notes},n)=>{
+  const items=rows.map(({name,value,notes,bon})=>{
     const lines=[...wrap(name),...notes.flatMap(wrap)];
+    // Keep the physical number contiguous, including any punctuation, spaces
+    // and leading zeros. CSS wraps it visually if the number is exceptionally long.
+    const stampLines=bon?Math.ceil(bon.length/52):0;
+    return {lines,value,bon,stampLines,size:gap+height*(lines.length+stampLines)};
+  });
+  items.forEach(({lines,value,bon,stampLines},n)=>{
+    // Keep adjacent items from one bon together when they fit on a fresh page.
+    if(used&&bon&&items[n-1]?.bon!==bon){
+      let ticket=0;
+      for(let k=n;items[k]?.bon===bon;k++)ticket+=items[k].size;
+      if(ticket<=limit&&used+ticket>limit){pages.push([]);used=0;}
+    }
+    const capacity=Math.max(1,Math.floor((limit-gap)/height)-stampLines);
     while(lines.length){
       const first=value!==null;
-      const block=lines.splice(0,19);
-      if(used+1+block.length>22){pages.push([]);used=0;}
-      used+=1+block.length;
-      pages.at(-1).push({index:first?n+1:'',value,block});
+      const block=lines.splice(0,capacity);
+      const last=!lines.length;
+      const size=gap+height*(block.length+(last?stampLines:0));
+      if(used&&used+size>limit){pages.push([]);used=0;}
+      used+=size;
+      pages.at(-1).push({index:first?n+1:'',value,block,bon:last?bon:null});
       value=null;
     }
   });
@@ -110,16 +139,19 @@ export function invoicePrint(db,i,E=escape){
   const phone=prefs.phone||'Telp. •••-••••••• - Hp. •••••••••••';
   const bank=prefs.bank||'No. Rek •••••••• : ••••••••••••• a/n PERKUMPULAN\nPEMILIK DAN PENGHUNI MANHATTAN CONDOMINIUM';
   const wa=prefs.whatsapp||'•••••••••••';
-  const pages=pagesFor(rowsFor(i));
+  const rows=rowsFor(i),compact=rows.some(r=>r.bon);
+  const reserve=Math.min(100,Math.floor(String(i.recipient||'').length/24)*14);
+  const pages=pagesFor(rows,i,compact,reserve);
   const money=v=>v==null?'':'<span>Rp.</span><span>'+rupiah.format(v)+'</span>';
-  const row=({index,value,block})=>'<div class="mc-row"><div class="mc-label"><span>'+(index?index+'.':'')+
+  const row=({index,value,block,bon})=>'<div class="mc-row"><div class="mc-label"><span>'+(index?index+'.':'')+
     '</span><div>'+block.map(x=>x?'<div>'+E(x)+'</div>':'<div class="mc-divider"></div>').join('')+
+    (bon?'<div class="mc-bon">'+E(bon)+'</div>':'')+
     '</div></div><div class="mc-val">'+money(value)+'</div></div>';
   return pages.map((page,index)=>{
     const last=index===pages.length-1;
     const flag=i.voided?'VOID · DIBATALKAN':'DEMO · BUKAN UNTUK PEMBAYARAN';
     const split=i.split&&i.from&&i.to?'<div>'+E(i.from.slice(8)+'–'+i.to.slice(8)+' '+periodName(i.period))+'</div>':'';
-    return `<article class="mc-paper">
+    return `<article class="mc-paper"${compact?' data-bons':''}${reserve?' style="--mc-reserve:'+reserve+'pt"':''}>
       <div class="mc-top">
         <img class="mc-logo" alt="Manhattan" src="${logo}">
         <div class="mc-location">Jln. Gatot Subroto No. 217 Kel. Sei Kambing B Kec. Medan Sunggal - MEDAN<br>${E(phone)}</div>

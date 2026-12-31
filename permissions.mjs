@@ -21,6 +21,8 @@ const screenRoles=table([
   [tenancy,['enquiries']],
   [['eng','master'],['utilities']],
   [finance,['drafts','payments','credit-notes','charges','credits']],
+  [['hk','cs','fin','master'],['bons']],
+  [meters,['readings']],
   [housekeeping,['hk-contracts']],
   [master,['unit-rates','utility-rates']],
 ]);

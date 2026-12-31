@@ -1,3 +1,4 @@
+import {isBonItem,isParking,invoicePeriod} from './cycle.mjs';
 import {invoiceNumber} from './invoice-print.mjs';
 import {requestCorrection,decideCorrection} from './approvals.mjs';
 import {billLabel,scopeLabel,draftRows,monthDetails,reviewHandover} from './batch-ui.mjs';
@@ -307,7 +308,7 @@ export function invoiceLines(i) {
     ...(i.fixed?[['Beban tetap',i.fixed]]:[]),...(i.pju?[[i.tariffs?.ppju?'PPJU '+i.tariffs.ppju+'%':'PJU',i.pju]]:[]),
     ...(i.tax?[['PPN listrik & air'+(i.tariffs?' '+String(i.tariffs.ppn).replace('.',',')+'%':''),i.tax]]:[]),
     ['Kredit IPL',i.credit?-i.credit:0],...(i.sfCredit?[['Kredit SF',-i.sfCredit]]:[])];
-  return [...main,...(i.penalties||[]).map(p=>['Denda tahap '+p.stage+' · '+p.rate+'% · '+(p.sourceNumber||invoiceNumber({id:p.sourceId})),p.amount]),...(i.charges||[]).map(c=>[c.label+' × '+String(c.qty).replace('.',',')+' '+(c.quantityUnit||'')+(c.source==='Work Order'?' · '+c.reference:''),c.total??c.qty*c.rate])];
+  return [...main,...(i.penalties||[]).map(p=>['Denda tahap '+p.stage+' · '+p.rate+'% · '+(p.sourceNumber||invoiceNumber({id:p.sourceId})),p.amount]),...(i.charges||[]).map(c=>[c.label+' × '+String(c.qty).replace('.',',')+' '+(c.quantityUnit||'')+(c.bonId?' × '+d.money(c.rate)+' · Bon '+c.bonNumber+' · '+o.dateLabel(c.serviceDate)+' · '+(c.bonRole==='hk'?'HK':'TR'):c.source==='Work Order'?' · '+c.reference:c.serviceDate?' · '+o.dateLabel(c.serviceDate):''),c.total??c.qty*c.rate])];
 }
 export const invoiceTotals=i=>[['Total',i.total],...(i.credited?[['Nota kredit',-i.credited]]:[]),['Dibayar',i.paid],['Sisa',o.outstanding(i)]];
 
@@ -583,16 +584,24 @@ export function operationHandler(ui){
     return;
    }
    case 'service-add':{
-    const items=db.items.filter(x=>x.active!==false&&!d.isPackage(x));
-    modal('Catat Layanan Tambahan',lot(selectedLot(row))+month('period','Periode',period)+
+    const items=db.items.filter(x=>x.active!==false&&!d.isPackage(x)&&!isBonItem(x));
+    modal('Catat Layanan Tambahan',lot(selectedLot(row))+dateField('serviceDate','Tanggal layanan',today())+
       select('code','Barang / jasa',options(items.map(x=>[x.code,x.description])))+
       input('qty','Jumlah','1',{required:true,attrs:'inputmode="decimal"'})+
-      input('reference','Nomor WO / Referensi','',required)+'<p class="wide muted" data-price aria-live="polite"></p>',
-      expect(v=>ui.model.addCharge(db,v,actor),'Layanan disimpan untuk penagihan.'));
+      input('reference','Referensi layanan','',required)+'<p class="wide muted" data-price aria-live="polite"></p><p class="wide muted">Aqua, gas dan laundry dicatat oleh HK atau TR di Bon layanan. Biaya WO masuk otomatis setelah dikonfirmasi.</p>',
+      v=>{
+        ui.model.addCharge(db,v,actor);
+        return finish('Layanan disimpan untuk invoice '+o.periodLabel(db.charges.at(-1).period)+'.');
+      });
     const f=form();
     const show=()=>{
       const item=items.find(i=>i.code===f.elements.code.value);
       displayPrice(f,item,db);
+      const date=f.elements.serviceDate.value;
+      if(item&&d.dateKey(date)){
+        const p=invoicePeriod(date,isParking(item)?'parking':'service');
+        f.querySelector('[data-price]').textContent+=' · Invoice '+o.periodLabel(p)+(isParking(item)?' · Batas parkir tanggal 1':' · Batas layanan tanggal 20');
+      }
     };
     f.addEventListener('input',show);show();
     return;

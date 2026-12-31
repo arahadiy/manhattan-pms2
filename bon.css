@@ -1,0 +1,60 @@
+.bon-home,.bon-sum,.bon-count,.bon-actions,.bon-item {
+  display:flex;align-items:center;justify-content:space-between;gap:.55rem 1rem;flex-wrap:wrap;
+}
+.bon-home,.bon-filters,.bon-count,.bon-empty,.bon-ticket summary {padding:.85rem 1rem}
+.bon-home {border-bottom:1px solid var(--line);background:#f7faf7}
+.bon-home h2,.bon-list h1 {color:var(--deep);font-size:1.28rem}
+.bon-home p,.bon-count,.bon-ticket small,.bon-detail p,.bon-rate {font-size:1rem;color:var(--muted)}
+.bon-actions {justify-content:flex-start;gap:.55rem}
+.bon-list,.bon-home,#dialog:has(#bon-lines) {font-size:1.145rem}
+.bon-list .panel-title {flex-wrap:wrap;padding:.85rem 1rem}
+:is(.bon-home,.bon-list,#dialog:has(#bon-lines)) :is(button,input,select) {font-size:1.07rem;min-height:40px}
+.bon-filters {display:grid;align-items:end;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) auto;gap:.7rem}
+.bon-filters label {display:grid;gap:.3rem;color:var(--deep);font-size:1rem;font-weight:650;min-width:0}
+.bon-filters :is(input,select) {font-weight:400}
+.bon-count {background:#f7faf7;border-block:1px solid var(--line)}
+.bon-empty {color:var(--muted)}
+.bon-ticket {border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.bon-ticket summary {display:grid;grid-template-columns:auto minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(8rem,1fr);align-items:center;gap:.6rem 1rem;cursor:pointer}
+.bon-ticket summary::-webkit-details-marker {display:none}
+.bon-ticket summary::before {content:"+";font-weight:700;color:var(--green)}
+.bon-ticket[open] summary::before {content:"−"}
+.bon-ticket :is(summary:hover,summary:focus-visible),.bon-ticket[open] summary {background:var(--pale)}
+.bon-ticket small {display:block}
+.bon-number {white-space:pre-wrap}
+.bon-badge {width:fit-content;font-size:1rem;font-weight:650;padding:.2rem .6rem;border-radius:.3rem}
+.bon-badge.issued {background:#def3e5;color:#165134}
+.bon-badge.waiting {background:#fff1d8;color:#7b420f}
+.bon-badge.void {background:#f3eeee;color:#7f3838}
+.bon-price,.bon-item strong,.bon-sum strong {text-align:right;font-variant-numeric:tabular-nums}
+.bon-detail {padding:.3rem 1rem 1rem 3rem}
+.bon-item {padding:.55rem 0;border-bottom:1px solid var(--line)}
+.bon-detail p {margin-top:.7rem}
+#dialog:has(#bon-lines) {width:min(640px,calc(100vw - 24px))}
+#dialog:has(#bon-lines) .field span {font-size:1rem}
+#dialog:has(#bon-lines) .dialog-body {padding:1rem}
+#dialog:has(#bon-lines) .dialog-actions {position:sticky;bottom:0}
+.bon-window,.bon-sum {background:var(--pale);color:var(--deep);padding:.6rem .75rem;border-radius:var(--radius)}
+.bon-window {font-size:1rem;font-weight:650}
+.bon-entry {display:grid;align-items:end;gap:.45rem .8rem;grid-template-columns:minmax(0,1fr) minmax(5rem,7rem) auto;padding:.65rem 0}
+.bon-entry+.bon-entry {border-top:1px solid var(--line)}
+.bon-entry .bon-rate {grid-column:1}
+.bon-entry .bon-price {grid-column:2/-1}
+.bon-sum strong {margin-left:.35rem}
+@media(max-width:720px){
+  .bon-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bon-filters label:first-child,.bon-filters button {grid-column:1/-1}
+  .bon-ticket summary {grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:.5rem}
+  .bon-ticket summary::before {grid-row:1/3}
+  .bon-ticket summary>span:nth-child(2) {text-align:right}
+  .bon-detail {padding-left:2.2rem}
+  .bon-item {gap:.25rem}
+}
+@media(max-width:500px){
+  .bon-entry {grid-template-columns:minmax(0,1fr) auto}
+  .bon-entry label:first-child {grid-column:1/-1}
+  .bon-entry .bon-price {align-self:center}
+  .bon-sum button {width:100%}
+  .bon-sum div {display:flex;justify-content:space-between;width:100%}
+  #dialog:has(#bon-lines) input,#dialog:has(#bon-lines) select {font-size:16px}
+}

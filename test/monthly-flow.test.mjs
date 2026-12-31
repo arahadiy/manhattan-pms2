@@ -8,6 +8,7 @@ import {invoicePrint} from '../invoice-print.mjs';
 import {can,canOpen} from '../permissions.mjs';
 import {money} from '../domain.mjs';
 import {syncCollections} from '../collections.mjs';
+import {bonRows} from '../bon.mjs';
 
 const finance='QA Finance', gm='QA Master';
 const sent=i=>({confirmed:true,channel:'WhatsApp',recipient:i.recipient,reference:'PRIVATE-KIRIM-'+i.id});
@@ -36,9 +37,16 @@ test('The three ready units issue once. Q7A gets exactly one combined invoice wi
   assert.equal(invoices.find(i=>i.lot==='P9B1').party,'Penyewa');
   const i=invoices.find(i=>i.lot===lot);
   assert.equal(i.kind,'MC');
-  assert.equal(i.total,i.IPL+i.water+i.electricity+i.pju+590000);
+  assert.equal(i.total,i.IPL+i.water+i.electricity+i.pju+770000);
   assert.equal(i.total,available.find(r=>r.lot===lot).total);
-  assert.deepEqual(i.charges.map(c=>c.code).sort(),['HK-BULAN','SIM-GALON']);
+  assert.deepEqual(i.charges.map(c=>c.code).sort(),['BON-AQUA','BON-GAS','BON-LAUNDRY','HK-BULAN']);
+  const printed=invoicePrint(db,i), bons=bonRows(db);
+  assert.equal(bons.length,3);
+  for(const b of bons){
+    assert.equal(b.status,'Terbit');
+    assert.equal(b.lines[0].invoice,i.id);
+    assert.equal(printed.split('Bon '+b.number).length,2);
+  }
   assert.ok(chargeRows(db,period,lot).every(c=>c.invoice===i.id));
   assert.ok(rows().every(r=>r.group==='unsent'&&r.complete&&r.total===r.left));
   assert.equal(syncCollections(db,asOf(db)),0);
@@ -52,7 +60,7 @@ test('An added service invalidates the reviewed batch, and a tenant cannot absor
   const {db,period,rows,issue}=fixture(t);
   const reviewed=rows();
   const lot='P9B1';
-  addCharge(db,{lot,period,code:'SIM-GALON',qty:1,reference:'GALON-2'},finance);
+  addCharge(db,{lot,period,code:'HK-GREASE',qty:1,reference:'GREASE-2'},finance);
   const before=structuredClone(db);
   assert.throws(()=>issue(reviewed),/berubah/);
   const updated=rows();
@@ -205,24 +213,24 @@ test('A unique full bank match settles once. Amount-only, wrong user, two candid
 test('An eligible missed service from an earlier open cycle appears once with source period and is restored by a void.',t=>{
   const {db,issue,selected,lot,previous}=fixture(t);
   const period=previous.period;
-  addCharge(db,{period,lot,code:'SIM-GALON',qty:1,reference:'Uji susulan'},finance);
+  addCharge(db,{period,lot,code:'HK-GREASE',qty:1,reference:'Uji susulan'},finance);
   saveContract(db,{lot,code:'HK-BULAN',start:period+'-01',end:period+'-27'},'TR');
   const [row]=selected();
-  assert.equal(row.preview.charges.length,4);
-  assert.equal(row.preview.services,1160000);
+  assert.equal(row.preview.charges.length,6);
+  assert.equal(row.preview.services,1340000);
   const [bill]=issue();
   assert.equal(bill.total,row.total);
   assert.match(invoicePrint(db,bill),/11\/2026/);
   assert.equal(chargeRows(db,period,lot).filter(c=>c.invoice===bill.id).length,2);
   voidInvoice(db,bill.id,'Uji pemulihan',gm);
-  assert.equal(selected()[0].preview.services,1160000);
+  assert.equal(selected()[0].preview.services,1340000);
 });
 test('No automatic carry from a closed book, changed owner or an active service draft.',t=>{
   const {db,selected,lot,previous}=fixture(t);
   const period=previous.period;
-  addCharge(db,{period,lot,code:'SIM-GALON',qty:1,reference:'Uji tertahan'},finance);
+  addCharge(db,{period,lot,code:'HK-GREASE',qty:1,reference:'Uji tertahan'},finance);
   db.monthLocks=[{period}];
-  assert.equal(selected()[0].preview.services,590000);
+  assert.equal(selected()[0].preview.services,770000);
   assert.equal(selected()[0].group,'held');
   db.monthLocks=[];
   generateDraft(db,period,[lot],finance,{scope:'ot'});

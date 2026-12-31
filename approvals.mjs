@@ -122,7 +122,7 @@ function prepare(db,action,p,actor){
     snapshot.push(row);
     if(row.source==='Work Order'){
       stage('orders',o=>o.id===row.reference,r=>({...r,lines:r.lines.map(l=>({...l}))}));
-    }else if(row.source==='Housekeeping')stage('contracts',c=>c.id===row.contract);
+    }else if(row.source==='Housekeeping'&&!row.bonId)stage('contracts',c=>c.id===row.contract);
     else stage('charges',c=>c.id===row.id);
     o.voidCharge(draft,p.id,p.period,p.reason,actor);
     amount=row.total;

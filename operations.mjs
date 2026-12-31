@@ -1,3 +1,4 @@
+import {invoicePeriod,isBonItem,isParking,bonKey,isoDay} from './cycle.mjs';
 import {assertOpen,openRange,closure} from './periods.mjs';
 import {applyPenalties,penaltyLines,penaltyHolds} from './penalties.mjs';
 import {isImageProof} from './proofs.mjs';
@@ -60,6 +61,18 @@ export function upgrade(db) {
     {code:'HK-BULAN',description:'Cleaning Bulanan (demo)',group:'Paket bulanan',quota:8,price:550000},
   ]) {
     if (!db.items.some(item=>item.code===sample.code)) saveItem(db,sample);
+  }
+  if(!db.bonCatalogVersion){
+    // Example rates for the demo. A saved catalogue, including disabled items, is authoritative.
+    for(const [code,description,price,quantityUnit] of [
+      ['BON-AQUA','Aqua isi ulang 19 L',20000,'galon'],
+      ['BON-GAS','Gas isi ulang 5,5 kg',150000,'tabung'],
+      ['BON-LAUNDRY','Laundry cuci & lipat',12000,'kg'],
+      ['BON-SETRIKA','Laundry cuci & setrika',16000,'kg'],
+      ['PARKIR-TAMBAHAN','Parkir tambahan',250000,'kendaraan'],
+    ])if(!db.items.some(item=>same(item.code,code)||same(item.description,description)))
+      saveItem(db,{code,description,price,quantityUnit});
+    db.bonCatalogVersion=1;
   }
   return db;
 }
@@ -532,12 +545,15 @@ function recheckNextMeter(db,row,actor,next) {
 }
 export const meterPhoto=f=>isImageProof(f)||typeof f?.data==='string'&&/^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(f.data);
 export function saveMeter(db,input,actor,role='eng') {
+  if(!['eng','master'].includes(role)) throw Error('Hanya Engineering atau GM yang dapat mencatat meter.');
   assertOpen(db,input.period);
   const u=lotOf(db,input.lot);
   const bound=monthBounds(input.period);
   if(activeInvoices(db,u.lot,input.period).some(r=>coversComponent(r,'we'))) throw Error('Tagihan telah diterbitkan. Meter periode ini terkunci.');
   const readDate=date(input.date,'Tanggal baca');
-  if (readDate<bound.start||readDate>bound.end) throw Error('Tanggal baca di luar periode.');
+  if(input.cycle===true){
+    if(readDate>today()||invoicePeriod(readDate,'meter')!==input.period)throw Error('Tanggal baca di luar siklus invoice atau belum terjadi.');
+  }else if (readDate<bound.start||readDate>bound.end) throw Error('Tanggal baca di luar periode.');
   const e0=meter(input.e0),e1=meter(input.e1),w0=meter(input.w0),w1=meter(input.w1);
   if (e1<e0||w1<w0) throw Error('Meter akhir tidak boleh kurang dari meter awal.');
   const photos=[input.ePhoto||null,input.wPhoto||null];
@@ -550,9 +566,11 @@ export function saveMeter(db,input,actor,role='eng') {
     if(reading.period<input.period&&(!previous||reading.period>previous.period))previous=reading;
     if(reading.period>input.period&&(!next||reading.period<next.period))next=reading;
   }
+  if(old&&!!old.cycle!==(input.cycle===true))throw Error('Koreksi meter melalui siklus asalnya.');
+  if(input.cycle===true&&(previous?.date>=readDate||next?.date<=readDate))throw Error('Tanggal baca bertumpuk dengan periode lain. Periksa riwayat meter unit.');
   if(old&&!input.edit) throw Error('Meter periode ini sudah ada. Pilih Koreksi.');
   if(input.edit&&input.edit!==key) throw Error('Koreksi hanya berlaku untuk unit dan periode yang dipilih.');
-  const row={id:key,lot:u.lot,period:input.period,date:readDate,e0,e1,w0,w1,flags:meterFlags({e0,e1,w0,w1},previous),actor,actorRole:role,
+  const row={id:key,lot:u.lot,period:input.period,date:readDate,...(input.cycle===true?{cycle:true}:{}),e0,e1,w0,w1,flags:meterFlags({e0,e1,w0,w1},previous),actor,actorRole:role,
     confirmed:'',confirmedBy:'',photos,
     history:old?[...(old.history||[]),{date:old.date,e0:old.e0,e1:old.e1,w0:old.w0,w1:old.w1,actor:old.actor,confirmed:old.confirmed,photos:old.photos}]:[]};
   const changed=!old||['e0','e1','w0','w1'].some(k=>old[k]!==row[k]);
@@ -609,23 +627,28 @@ export function confirmMeter(db,key,reason,actor,role) {
   r.confirmedBy=actor;
   writeAudit(db,'konfirmasi meter',key,actor,r.confirmed);
 }
-export function addCharge(db,input,actor) {
-  assertOpen(db,input.period);
+export function addCharge(db,input,actor,opts={}) {
   const u=lotOf(db,input.lot);
-  monthBounds(input.period);
-  const item=db.items.find(x=>same(x.code,input.code)&&x.active!==false&&!isPackage(x));
-  if(!item) throw Error('Pilih barang atau jasa aktif dari katalog.');
+  const item=db.items.find(x=>x.code===input.code)||(!opts.ticket&&db.items.find(x=>same(x.code,input.code)));
+  if(!item||item.active===false||isPackage(item)) throw Error('Pilih barang atau jasa aktif dari katalog.');
+  const serviceDate=input.serviceDate?isoDay(input.serviceDate):'';
+  if(serviceDate>today())throw Error('Tanggal layanan belum terjadi.');
+  const period=serviceDate?invoicePeriod(serviceDate,isParking(item)?'parking':'service'):input.period;
+  assertOpen(db,period);
+  monthBounds(period);
+  if(!opts.ticket&&!opts.sample&&isBonItem(item))throw Error('Minta HK atau TR mencatat nomor bon fisik di Bon layanan.');
   const rate=itemRate(item,u);
   if(!Number.isSafeInteger(rate)) throw Error('Tarif untuk tipe unit ini belum tersedia.');
   const raw=text(input.qty).replace(',','.');
   const qty=Number(raw), reference=need(input.reference,'Referensi');
-  const validQty=(item.quantityUnit==='kg'?/^\d+(?:\.\d{1,2})?$/:/^\d+$/).test(raw)&&qty>0&&qty<=1000;
-  if (!validQty||db.charges.some(x=>!x.voided&&x.lot===u.lot&&x.period===input.period&&x.code===item.code&&same(x.reference,reference))) throw Error('Jumlah atau referensi layanan tidak valid.');
+  if(!opts.ticket&&db.charges.some(c=>!c.voided&&c.bonId&&bonKey(c.bonNumber)===bonKey(reference)))throw Error('Nomor bon sudah dicatat. Periksa riwayat bon.');
+  const validQty=(item.quantityUnit?.toLowerCase()==='kg'?/^\d+(?:\.\d{1,2})?$/:/^\d+$/).test(raw)&&qty>0&&qty<=1000;
+  if (!validQty||db.charges.some(x=>!x.voided&&x.lot===u.lot&&x.period===period&&x.code===item.code&&same(x.reference,reference))) throw Error('Jumlah atau referensi layanan tidak valid.');
   // A manual line cannot pre-empt confirmation or revive a waived WO line.
   const order=db.orders.find(x=>same(x.id,reference));
   if(order) throw Error('Gunakan referensi layanan terpisah. Biaya '+order.id+' ditagih otomatis setelah WO selesai dan dikonfirmasi.');
   const total=Math.round(qty*rate);
-  db.charges.push({id:id(db.charges,'OT'),lot:u.lot,period:input.period,code:item.code,label:item.description,
+  db.charges.push({id:id(db.charges,'OT'),lot:u.lot,period,...(serviceDate?{serviceDate}:{}),code:item.code,label:item.description,
     quantityUnit:item.quantityUnit||'kali',qty,rate,total,reference,actor});
   writeAudit(db,'layanan',u.lot,actor);
 }
@@ -649,9 +672,9 @@ export function chargeRows(db,period,lot='') {
   for(const i of db.invoices) if(!i.voided&&i.charges?.length) for(const c of i.charges)billed.set(c.id,i.id);
   // Also hold any matching unposted legacy entries while a resident case is unresolved.
   const onHold=new Set(db.orders.filter(x=>x.type==='EX'&&(!x.closing||x.awaitingConfirmation)).map(x=>normalizeCode(x.id)));
-  const rows=db.charges.filter(c=>c.period===period&&wanted(c)&&(billed.has(c.id)||!onHold.has(normalizeCode(c.reference))))
-    .map(c=>({...c,source:'Manual'}));
-  const keyed=new Set(db.charges.filter(c=>!c.voided).map(c=>[c.lot,normalizeCode(c.reference),c.code].join('|')));
+  const rows=db.charges.filter(c=>c.period===period&&wanted(c)&&(c.bonId||billed.has(c.id)||!onHold.has(normalizeCode(c.reference))))
+    .map(c=>({...c,source:c.bonId?(c.bonRole==='hk'?'Housekeeping':'TR'):'Manual'}));
+  const keyed=new Set(db.charges.filter(c=>!c.voided&&!c.bonId).map(c=>[c.lot,normalizeCode(c.reference),c.code].join('|')));
   for(const order of db.orders.filter(x=>x.closing&&!x.awaitingConfirmation&&wanted(x)&&dateKey(x.closing.closeDate).startsWith(period))) {
     for(const line of order.lines) {
       if(line.removed||!isBillable(order,line)||keyed.has([order.lot,normalizeCode(order.id),line.code].join('|'))) continue;
@@ -672,7 +695,7 @@ export function voidCharge(db,identifier,period,reason,actor) {
   if(!row||row.voided) throw Error('Pilih layanan yang belum dibatalkan.');
   if(row.invoice) throw Error('Layanan sudah terbit di '+row.invoice+'. Batalkan invoice atau buat nota kredit.');
   const mark=voidMark(reason,actor);
-  if(row.source==='Manual') db.charges.find(c=>c.id===identifier).voided=mark;
+  if(row.source==='Manual'||row.bonId) db.charges.find(c=>c.id===identifier).voided=mark;
   else if(row.source==='Work Order') {
     const order=db.orders.find(x=>x.id===row.reference);
     order.lines.find(l=>order.id+'-'+l.id===identifier).waived=mark;
@@ -756,7 +779,7 @@ function mainBill(db,u,period,m,parties,scope) {
   return {parts,creditRows:creditRows.map(x=>x.id),...(sfRows.length?{sfCreditRows:sfRows.map(x=>x.id)}:{}),
     ...(ipl?{rates:rate,area:u.area}:{}),
     ...(we?{tariffs:{electricity:tariff.electricity,water:tariff.water,ppn:tariff.ppn||0,...(fixed||pju?{fixed,pju}:{}),...(tariff.ppju?{ppju:tariff.ppju}:{})},
-      reading:{e0:m.e0,e1:m.e1,w0:m.w0,w1:m.w1}}:{})};
+      reading:{e0:m.e0,e1:m.e1,w0:m.w0,w1:m.w1,...(m.cycle?{cycle:true,date:m.date}:{})}}:{})};
 }
 const dayRange=p=>p.name+' tgl '+Number(p.from.slice(8))+'–'+Number(p.to.slice(8))+' ('+p.days+' hari)';
 const scopeNames={all:'Gabungan',ipl:'IPL/SF',we:'WE',ot:'OT'};
@@ -772,12 +795,14 @@ function calculatePreview(db,lot,period,scope) {
   const parties=occupancy(db,u,period);
   const charges=ot?chargeRows(db,period,u.lot).filter(x=>x.status==='Belum ditagih'):[];
   const pendingSTR=(ipl||ot)&&Boolean(strHold(db,u.lot,period));
-  const held=pendingSTR?'Rekonsiliasi STR':parties.some(p=>!p.name)?'Lengkapi penghuni':ipl&&!u.area?'Luas belum tersedia':
+  const correctionHold=ot&&db.approvals.some(a=>a.status==='Menunggu'&&a.action==='charge-void'&&a.lot===u.lot&&a.payload?.period===period);
+  const ownerHold=charges.some(c=>c.bonId&&c.bonOwner!==u.name);
+  const held=correctionHold?'Koreksi menunggu GM':ownerHold?'Periksa pemilik pada bon':pendingSTR?'Rekonsiliasi STR':parties.some(p=>!p.name)?'Lengkapi penghuni':ipl&&!u.area?'Luas belum tersedia':
     we&&!m?'Meter belum ada':we&&m.flags.length&&!m.confirmed?'Tinjau SPV':we&&!utilityRateFor(db,period)?'Tarif utilitas belum tersedia':'';
   const mainReady=(ipl||we)&&!main.length&&!held;
-  const servicesReady=Boolean(!pendingSTR&&charges.length&&u.name&&(!m||mainReady||main.length));
+  const servicesReady=Boolean(!pendingSTR&&!correctionHold&&!ownerHold&&charges.length&&u.name&&(!m||mainReady||main.length));
   const mainState=main.length?'Terbit':held||'Siap';
-  const servicesState=charges.length?(servicesReady?'Siap':u.name?'Tertahan':'Lengkapi pemilik'):services.length?'Terbit':'';
+  const servicesState=correctionHold||ownerHold?held:charges.length?(servicesReady?'Siap':u.name?'Tertahan':'Lengkapi pemilik'):services.length?'Terbit':'';
   let state=mainReady||servicesReady?'Siap':issued.length&&!charges.length&&(main.length||!m)?'Terbit':main.length?'Lengkapi penghuni':mainState;
   let status=!servicesState?(main.length?'MC Terbit':mainState):mainState===servicesState?'MC + OT '+mainState:'MC '+mainState+' · OT '+servicesState;
   if(scope==='ot') state=status=servicesState||'Tidak ada layanan';
@@ -808,7 +833,7 @@ function calculatePreview(db,lot,period,scope) {
     services:servicesState?chargeTotal(charges)+billedServices:null,
     total:state==='Siap'||issued.length?issuedTotal+issueTotal:null,issueTotal,issuedTotal:issued.length?issuedTotal:null,
     invoices:issued.map(i=>i.id),charges:toIssue,...pending,due:b.due,
-    state:pendingSTR?'Rekonsiliasi STR':state,status:pendingSTR?'Rekonsiliasi STR':status,mainReady,servicesReady,
+    state:correctionHold||ownerHold?held:pendingSTR?'Rekonsiliasi STR':state,status:correctionHold||ownerHold?held:pendingSTR?'Rekonsiliasi STR':status,mainReady,servicesReady,
     note:scope!=='ot'&&!main.length&&parties.length>1?'Pergantian penghuni: '+parties.map(p=>p.name?dayRange(p):dayRange({...p,name:'Pemilik belum diisi'})).join(' · ')+'. Biaya dibagi per hari.':''};
 }
 
@@ -1037,7 +1062,7 @@ export function earlierServices(db,lot,period,owner){
        x.start<=p+'-01'&&(!x.end||x.end>=monthBounds(period).end))||
        db.invoices.some(i=>i.lot===lot&&!i.voided&&i.period===p&&i.recipient===owner&&(i.party||'Pemilik')==='Pemilik');
     const changed=db.ownership.some(x=>x.lot===lot&&x.end>=p+'-01');
-    const hold=closure(db,p)?'Buku ditutup':!known||changed?'Periksa pemilik':
+    const hold=closure(db,p)?'Buku ditutup':!known||changed||unbilled.some(c=>c.bonId&&c.bonOwner!==owner)?'Periksa pemilik':
       db.drafts.some(x=>x.lot===lot&&!x.voided&&!x.postedAt&&x.period===p&&(!x.scope||['ot','all'].includes(x.scope)))?'Draf aktif':
       db.approvals.some(a=>a.lot===lot&&a.status==='Menunggu'&&a.payload?.period===p)?'Menunggu GM':
       strHold(db,lot,p)?'Rekonsiliasi STR':'';

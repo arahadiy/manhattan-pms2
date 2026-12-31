@@ -24,6 +24,14 @@ export function reviewPeriod(db,period){
   const snapshot={count:bills.length,billed:bills.reduce((n,i)=>n+i.total,0),payments:sum(payments),credits:sum(notes),bank:sum(entries)};
   const checks=[];
   const count=(n,label)=>{if(n)checks.push(n+' '+label)};
+  // Count actual bon numbers, including partially billed tickets. A later invoice
+  // may already include an earlier ticket that arrived after the regular run.
+  const pending=(db.charges||[]).filter(c=>c.bonId&&!c.voided&&c.period===period);
+  if(pending.length){
+    const posted=new Set();
+    for(const i of db.invoices)if(!i.voided)for(const c of i.charges||[])if(c.bonId)posted.add(c.id);
+    count(new Set(pending.filter(c=>!posted.has(c.id)).map(c=>c.bonId)).size,'bon layanan belum ditagih');
+  }
   count(db.drafts.filter(r=>!r.postedAt&&!r.voided&&r.period===period).length,'draf belum diproses');
   count(entries.filter(e=>!e.lot).length,'transfer belum dicocokkan');
   count(db.orders.filter(o=>o.awaitingConfirmation&&dateKey(o.closing?.closeDate).startsWith(period)&&o.lines.some(l=>!l.removed&&!l.waived&&l.billable!==false)).length,'WO berbiaya menunggu konfirmasi TR');

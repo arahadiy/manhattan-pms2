@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
-const TYPES={'monthly.css':'text/css','unit-profile.css':'text/css', 'index.html':'text/html','style.css':'text/css','invoice-print.css':'text/css' };
+const TYPES={'bon.css':'text/css','meter-entry.css':'text/css','monthly.css':'text/css','unit-profile.css':'text/css', 'index.html':'text/html','style.css':'text/css','invoice-print.css':'text/css' };
 const assets={};
-for(const name of ['index.html','normal-practice.mjs','unit-profile.mjs','monthly.mjs','monthly-ui.mjs','monthly.css','unit-profile.css','style.css','invoice-print.css','app.mjs','desk.mjs','handover.mjs','tenancy.mjs','batch-ui.mjs','pages.mjs','local-store.mjs','proofs.mjs','access-views.mjs','wo-review.mjs','periods.mjs','penalties.mjs','collections.mjs','collections-ui.mjs','bank.mjs','bank-ui.mjs','invoice-print.mjs','finance-ui.mjs','cases.mjs','case-list.mjs','case-intake.mjs','case-detail.mjs','approvals.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']){
+for(const name of ['index.html','bon.mjs','cycle.mjs','bon-ui.mjs','bon.css','meter-entry.mjs','meter-entry.css','normal-practice.mjs','unit-profile.mjs','monthly.mjs','monthly-ui.mjs','monthly.css','unit-profile.css','style.css','invoice-print.css','app.mjs','desk.mjs','handover.mjs','tenancy.mjs','batch-ui.mjs','pages.mjs','local-store.mjs','proofs.mjs','access-views.mjs','wo-review.mjs','periods.mjs','penalties.mjs','collections.mjs','collections-ui.mjs','bank.mjs','bank-ui.mjs','invoice-print.mjs','finance-ui.mjs','cases.mjs','case-list.mjs','case-intake.mjs','case-detail.mjs','approvals.mjs','domain.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']){
  assets['/'+name]={type:(TYPES[name]||'text/javascript')+'; charset=utf-8',body:await readFile(name,'utf8')};
 }
 const room=await readFile('worker/room.mjs','utf8');

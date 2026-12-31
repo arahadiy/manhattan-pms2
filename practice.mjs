@@ -101,7 +101,7 @@ export function createPractice(seed,now=new Date()) {
     if(i%4===0&&i!==0||[4,10,12,13,16,17].includes(i)){
       const item=catalogue[random(catalogue.length)];
       const qty=item.quantityUnit==='kg'?(2+random(10))+0.5:1+random(3);
-      o.addCharge(db,{lot:unit.lot,period:billPeriod,code:item.code,qty,reference:'SIM-LAY-'+i},actor);
+      o.addCharge(db,{lot:unit.lot,period:billPeriod,code:item.code,qty,reference:'SIM-LAY-'+i},actor,{sample:true});
     }
   }
   for(const [i,unit] of [picked[7],picked[9]].entries()){

@@ -39,7 +39,7 @@ test('loopback entry point serves app assets and initializes both role menus', a
   globalThis.localStorage=store();
   globalThis.sessionStorage=store();
   globalThis.document={querySelector:s=>({'#app':app,'#dialog':dialog}[s]??null)};
-  for(const name of ['app.mjs','monthly-ui.mjs','monthly.mjs','normal-practice.mjs','unit-profile.mjs','domain.mjs','pages.mjs','local-store.mjs','proofs.mjs','access-views.mjs','wo-review.mjs','periods.mjs','penalties.mjs','collections.mjs','collections-ui.mjs','bank.mjs','bank-ui.mjs','invoice-print.mjs','finance-ui.mjs','cases.mjs','case-list.mjs','case-intake.mjs','case-detail.mjs','approvals.mjs','batch-ui.mjs','handover.mjs','tenancy.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']) await get(name);
+  for(const name of ['app.mjs','bon.mjs','bon-ui.mjs','cycle.mjs','meter-entry.mjs','monthly-ui.mjs','monthly.mjs','normal-practice.mjs','unit-profile.mjs','domain.mjs','pages.mjs','local-store.mjs','proofs.mjs','access-views.mjs','wo-review.mjs','periods.mjs','penalties.mjs','collections.mjs','collections-ui.mjs','bank.mjs','bank-ui.mjs','invoice-print.mjs','finance-ui.mjs','cases.mjs','case-list.mjs','case-intake.mjs','case-detail.mjs','approvals.mjs','batch-ui.mjs','handover.mjs','tenancy.mjs','demo-login.mjs','operations.mjs','operations-ui.mjs','permissions.mjs','practice.mjs','sync.mjs']) await get(name);
   try {
     await import('../app.mjs');
     assert.match(app.innerHTML,/Masuk sebagai Customer Service/);
@@ -55,12 +55,12 @@ test('loopback entry point serves app assets and initializes both role menus', a
     assert.match(app.innerHTML,/Cocokkan transfer/);
     assert.match(app.innerHTML,/Tutup buku/);
     assert.match(app.innerHTML,/Tagihan bulanan/);
-    assert.equal((await fetch(base+'/invoice-print.css')).status,200);
+    for(const css of ['invoice-print','bon','meter-entry'])assert.equal((await fetch(base+'/'+css+'.css')).status,200);
     choose('logout');
     choose('login-eng');
     assert.match(app.innerHTML,/Tagihan Utilitas/);
     assert.doesNotMatch(app.innerHTML,/Debtor Account|Daftar Invoice|Persetujuan GM|Generate Invoices|Saldo Penghuni/);
-    assert.match(app.innerHTML,/v2\.7\.0/);
+    assert.match(app.innerHTML,/v2\.8\.0/);
     assert.doesNotMatch(app.innerHTML,/Tenancy Management/);
   } finally {
     delete globalThis.localStorage;

@@ -1,15 +1,23 @@
-# Manhattan PMS v2.7.0
+# Manhattan PMS v2.8.0
 
 ## Latihan bulanan
 
-Pilih **Latihan bulanan Q7A** lalu **Buka tagihan Q7A**. Bulan lalu sudah lunas. Periksa IPL, listrik, PPJU, air, kebersihan dan dua galon. WO lampu balkon masih berjalan sehingga belum ditagih.
+Pilih **Latihan bulanan Q7A** lalu **Buka tagihan Q7A**. Bulan lalu sudah lunas. Periksa IPL, listrik, PPJU, air, paket kebersihan, Aqua, gas dan laundry. Buka **Periksa sumber biaya** untuk melihat atau menambah bon sebagai HK dan memeriksa angka Engineering. WO lampu balkon masih berjalan sehingga belum ditagih.
 
-1. Pilih **Terbitkan invoice** atau **Terbitkan & cetak**. Mencetak tidak mengubah status kirim.
+1. Pilih **Terbitkan & cetak / PDF** lalu pilih printer atau Simpan sebagai PDF. Untuk menerbitkan tanpa mencetak, pilih **Terbitkan saja**. Mencetak tidak mengubah status kirim.
 2. Pilih **Simulasikan pengiriman**. Buka **Lihat sebagai TR** untuk memeriksa pengiriman, penghuni, pekerjaan dan sisa tagihan.
 3. Pilih **Kembali ke Finance**, lalu **Simulasikan lunas** untuk mencocokkan satu transfer contoh. Lihat kuitansi dan cek saldo nol sebagai TR.
 4. Di **Semua unit** periksa total dan terbitkan sisa unit siap sekaligus. **Latihan lanjutan** dari halaman masuk tetap tersedia untuk kasus di luar rutinitas.
 
 Tanggal tagihan latihan mengikuti tanggal hari ini atau tanggal 10, mana yang lebih awal, agar pembayaran normal tetap tepat waktu. Kasus Engineering mengikuti tanggal aktual. Data latihan hanya tersimpan di tab latihan.
+
+## Sumber biaya dan tanggal tagihan
+
+- **Housekeeping → Bon layanan** bisa diisi HK dan TR. Salin nomor bon fisik persis, termasuk nol di depan. Masukkan unit, tanggal, layanan dan jumlah. Pakai Tambah layanan bila satu bon berisi beberapa jenis barang. Nomor aktif yang sama diblokir di semua unit. Finance dan GM dapat memeriksa riwayat. Verifikasi fisik tetap dilakukan petugas.
+- **Engineering → Catat meter** menerima angka langsung atau CSV. Angka akhir sebelumnya menjadi awal. Hasil tidak wajar perlu ditinjau oleh petugas lain. Meter yang telah ditagih terkunci.
+- **Master Data → Katalog Barang & Jasa** mengatur tarif contoh. Perubahan tarif berlaku pada bon berikutnya. Untuk layanan baru yang hanya boleh lewat bon, pakai kode berawalan BON-. **Finance → Tagihan bulanan** menampilkan semua biaya yang siap ditagih tanpa mengetik ulang. Bon yang dicatat setelah penerbitan tetap terlihat sebagai layanan susulan. Bon yang belum ditagih menghambat tutup buku.
+- Periode di PMS2 adalah bulan invoice. Target tanggal 20 dari PMS1 digunakan sebagai batas otomatis. Contoh invoice Januari 2027 mencakup bon dan meter 21 November–20 Desember 2026, parkir tambahan 2 Desember–1 Januari, pengiriman paling lambat 3 Januari dan jatuh tempo 20 Januari. Input lama tetap pada periode asal. Kontrak dan WO mengikuti jadwal yang berlaku di PMS2.
+- Gunakan satu **Ruang bersama** untuk mencoba antarperangkat dengan data fiktif. Pilihan peran pada demo ini hanya untuk simulasi. Latihan bulanan tetap terpisah di tab sendiri.
 
 ## Penagihan rutin
 

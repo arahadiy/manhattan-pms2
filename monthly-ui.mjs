@@ -1,3 +1,4 @@
+import {billingCycle} from './cycle.mjs';
 import {money,dateTimeLabel} from './domain.mjs';
 import {periodLabel,dateLabel,outstanding,invoiceStatus,unitSearch,normalizeCode} from './operations.mjs';
 import {invoiceNumber,invoicePrint} from './invoice-print.mjs';
@@ -22,10 +23,11 @@ export function normalGuide(db,role,E){
  const settled=bills.length&&bills.every(i=>!outstanding(i));
  const next=!bills.length?'Periksa dan terbitkan tagihan':!sent?'Catat pengiriman invoice':!settled?'Catat pembayaran penuh':'Cek pelunasan bersama TR';
  const done=[!!bills.length,!!sent,!!settled];
- const steps=['Terbitkan satu invoice untuk IPL, listrik, air, kebersihan dan galon.','Simulasikan pengiriman via WhatsApp setelah memeriksa invoice.','Simulasikan pelunasan sesuai tagihan.','Buka unit Q7A sebagai TR. Lihat keluarga, lampu balkon yang sedang ditangani, pengiriman dan saldo.'];
- return '<section class="panel monthly"><div class="panel-title"><div><div class="section-kicker">LATIHAN BULANAN · '+dateLabel(day)+'</div><h1>Q7A · '+E(db.units.find(u=>u.lot===lot).name)+'</h1><p>Bulan lalu sudah lunas. Bulan ini ada paket kebersihan dan dua galon.</p></div></div>'+
+ const steps=['Terbitkan satu invoice untuk IPL, listrik, air, kebersihan, Aqua, gas dan laundry.','Simulasikan pengiriman via WhatsApp setelah memeriksa invoice.','Simulasikan pelunasan sesuai tagihan.','Buka unit Q7A sebagai TR. Lihat keluarga, lampu balkon yang sedang ditangani, pengiriman dan saldo.'];
+ return '<section class="panel monthly"><div class="panel-title"><div><div class="section-kicker">LATIHAN BULANAN · '+dateLabel(day)+'</div><h1>Q7A · '+E(db.units.find(u=>u.lot===lot).name)+'</h1><p>Bulan lalu sudah lunas. Meter sudah diisi Engineering. Periksa paket kebersihan dan tiga bon untuk Aqua, gas dan laundry.</p></div></div>'+
  '<div class="month-pad"><h2>'+next+'</h2><ol class="month-steps">'+steps.map((s,i)=>'<li class="'+(done[i]?'complete':'')+'">'+s+(done[i]?' <b>✓</b>':'')+'</li>').join('')+'</ol>'+
  '<div class="month-actions">'+roleBtn('fin','Buka tagihan Q7A',lot)+roleBtn('cs','Lihat Q7A sebagai TR',lot)+roleBtn('fin','Tagih semua unit')+'</div>'+
+ '<details class="month-box"><summary>Periksa sumber biaya</summary><p>HK atau TR menyalin nomor bon fisik. Engineering mencatat meter listrik dan air. Buka kembali Finance untuk melihat hasilnya.</p><div class="month-actions">'+roleBtn('hk','Lihat bon HK & TR')+roleBtn('eng','Lihat meter Engineering')+'</div></details>'+
  '<p class="muted">Hanya simulasi di tab ini. Anda bisa berpindah peran kapan saja. Tidak ada pesan atau transaksi bank yang dikirim.</p></div></section>';
 }
 function search(rows,view){
@@ -66,7 +68,7 @@ function billCard(i,ui){
  '<p class="month-note">'+(sent?'Dicatat terkirim · '+E([sent.channel,sent.recipient,dateTimeLabel(sent.at),sent.actor].join(' · '))+'<br>Bukti kirim · '+E(sent.reference):
  'Sudah terbit. Pengiriman belum dicatat. Mencetak tidak mengubah status kirim.')+'</p>'+
  (transfer?'<p class="month-note">Mutasi cocok · '+E(transfer.reference)+' · '+dateLabel(transfer.date)+' · '+money(transfer.amount)+' · '+E(transfer.description)+'</p>':'')+
- '<div class="month-actions">'+act(E,'preview','Lihat / cetak invoice',i.id)+
+ '<div class="month-actions">'+act(E,'preview','Lihat invoice',i.id)+act(E,'print','Cetak / PDF',i.id)+
  (!sent?act(E,'send',training?'Simulasikan pengiriman':'Catat pengiriman',i.id,true):role==='master'?act(E,'retract','Koreksi catatan kirim',i.id):'')+
  (transfer?'<button type="button" class="button primary" data-monthly="settle" data-transfer="'+E(transfer.id)+'" data-key="'+E(i.id)+'">Cocokkan & lunasi</button>':
  due>0?act(E,'pay',training?'Simulasikan lunas':'Catat pelunasan',i.id,!!sent):'')+
@@ -75,7 +77,12 @@ function billCard(i,ui){
 }
 function detailBody(r,ui){
  const {E,db,period}=ui;
- const p=r.preview, training=normal(db);
+ const p=r.preview, training=normal(db), cycle=billingCycle(period);
+ const meter=db.meters.find(m=>m.lot===r.lot&&m.period===period);
+ const sourceInfo='<details class="month-box"><summary>Jadwal & sumber biaya · Kirim paling lambat '+dateLabel(cycle.sendDue)+'</summary>'+
+    '<p>Bon layanan dan meter '+dateLabel(cycle.start)+' – '+dateLabel(cycle.meterDue)+' · Parkir tambahan '+dateLabel(cycle.parkingStart)+' – '+dateLabel(cycle.parkingDue)+'</p>'+
+    (meter?'<p>Meter '+dateLabel(meter.date)+' · '+E(meter.actor)+' · Listrik '+(meter.e0/100).toLocaleString('id-ID')+' → '+(meter.e1/100).toLocaleString('id-ID')+' kWh · Air '+(meter.w0/100).toLocaleString('id-ID')+' → '+(meter.w1/100).toLocaleString('id-ID')+' m³</p>':'<p>Menunggu meter Engineering.</p>')+
+    '<div class="month-actions">'+nav('bons','Riwayat bon')+nav('meters','Riwayat meter')+'</div></details>';
  const preview=p.parts.map(part=>'<section class="month-box"><h2>'+E(part.name)+' · '+E(part.kind)+'</h2>'+
     lines(E,{...part,reading:p.reading,tariffs:p.tariffs,split:p.parts.length>1,charges:p.combined?p.charges:[]})+
     (p.multiple?line(E,'Subtotal',part.total):'')+'</section>').join('')+
@@ -88,15 +95,15 @@ function detailBody(r,ui){
    (p.ready?(p.multiple?'<p class="notice">Ada beberapa penanggung atau bagian periode. Periksa '+p.invoiceCount+' invoice terpisah.</p>':'')+
      preview+priorInfo(r,E)+'<div class="month-total">'+line(E,'Tagihan baru',p.issueTotal)+
      (!p.multiple&&old.length?line(E,'Total dengan saldo sebelumnya',p.issueTotal+sumDue(old)):'')+'</div>'+
-     '<div class="month-actions">'+act(E,'issue',p.multiple?'Terbitkan '+p.invoiceCount+' invoice':'Terbitkan invoice',r.lot,true)+act(E,'issue-print','Terbitkan & cetak',r.lot)+'</div>':
-     (r.complete?'':'<div class="notice"><b>'+E(r.reason)+'</b><div class="month-actions">'+
+     '<div class="month-actions">'+act(E,'issue-print',p.multiple?'Terbitkan '+p.invoiceCount+' invoice & cetak / PDF':'Terbitkan & cetak / PDF',r.lot,true)+act(E,'issue','Terbitkan saja',r.lot)+'</div>':
+     (r.complete?'':((r.pendingServices.length||p.charges.length)?'<section class="month-box"><h2>Layanan belum ditagih</h2>'+lines(E,{kind:'OT',charges:r.pendingServices.length?r.pendingServices:p.charges})+'</section>':'')+'<div class="notice"><b>'+E(r.reason)+'</b><div class="month-actions">'+
         (r.pendingServices.length?act(E,'separate','Tagih layanan susulan','ot'):'')+
         (r.missing.length===1?act(E,'separate','Periksa komponen tersisa',r.missing[0]):'')+
         (/draf/i.test(r.reason)?nav('drafts','Buka draf'):/meter|SPV/i.test(r.reason)?nav('meters','Periksa meter'):nav('ipl','Penagihan terpisah'))+'</div></div>')+
       r.issued.map(i=>billCard(i,ui)).join('')+priorInfo(r,E))+
     '<div class="month-actions">'+act(E,'back','Semua unit')+
     (training?roleBtn('cs','Lihat sebagai TR',E(r.lot)):'')+
-    (r.issued.length||r.prior.length?nav('bank','Cocokkan transfer')+nav('debtor','Daftar Invoice'):'')+'</div></div>';
+    (r.issued.length||r.prior.length?nav('bank','Cocokkan transfer')+nav('debtor','Daftar Invoice'):'')+'</div>'+sourceInfo+'</div>';
 }
 export function monthlyPanel(ui){
  const {db,period,E,monthView:view}=ui;
@@ -149,6 +156,7 @@ export async function monthlyAction(data,ui){
  }
  const i=db.invoices.find(b=>b.id===key&&!b.voided);
  if(!i)throw Error('Pilih invoice aktif.');
+ if(a==='print')return printInvoice(i);
  if(a==='preview')return ui.preview(i);
  const demo=!data.manual&&ui.practiceMode&&normal(db)&&db.practice.period===i.period;
  if(a==='settle')return ui.quickFinance(a,i.id,data.transfer);

@@ -68,7 +68,7 @@
 .mc-total > :first-child { padding-right: 3pt; }
 .mc-body {
   border-inline: var(--mc-stroke);
-  min-height: 361pt;
+  min-height: calc(361pt - var(--mc-reserve, 0pt));
   position: relative;
 }
 .mc-body::after {
@@ -92,8 +92,8 @@
 .mc-divider::after { content: ""; position: absolute; width: 294pt; max-width: 100%; top: 55%; left: 0; border-top: .8pt dashed black; }
 .mc-val { display: flex; justify-content: space-between; padding: 0 2pt 0 1.5pt; font-variant-numeric: tabular-nums; }
 .mc-row .mc-val { font-size: 10.4pt; }
-.mc-prior {font: 9pt/12pt Arial,sans-serif; text-align:right;padding:.25rem 0;}
-.mc-paper:has(.mc-prior) .mc-body {min-height:329pt;}
+.mc-prior {font: 9pt/12pt Arial,sans-serif; text-align:right;padding:3pt 0;}
+.mc-paper:has(.mc-prior) .mc-body {min-height:calc(329pt - var(--mc-reserve, 0pt));}
 .mc-sign {
   display: grid;
   grid-template-columns: minmax(0,1fr) 135pt;
@@ -113,3 +113,13 @@
   font: italic 9pt/12pt Arial, sans-serif;
 }
 .mc-foot b { font: bold 10pt/13pt Arial, sans-serif; }
+
+/* Physical tickets share one compact description area with metered usage. */
+.mc-paper[data-bons] .mc-row { font: 10pt/12.5pt Arial, sans-serif; padding-top: 5pt; }
+.mc-paper[data-bons] .mc-divider { height: 12.5pt; }
+.mc-bon { font-size: 9pt; color: #30473b; white-space: pre-wrap; }
+
+@media screen {
+  .preview-paper { min-width:0; }
+  .preview-paper .mc-paper { zoom:var(--fit-bill,1); }
+}

@@ -4,6 +4,8 @@ import {createNormalPractice} from '../normal-practice.mjs';
 import {billingPreview,outstanding,generateDraft,postDraft,pay,chargeRows} from '../operations.mjs';
 import {syncCollections,collectionRows} from '../collections.mjs';
 import {dateKey,dateJakarta} from '../domain.mjs';
+import {bonRows} from '../bon.mjs';
+import {billingCycle} from '../cycle.mjs';
 
 test('Routine practice starts with ordinary occupied units, sent and settled last month, ready this month',t=>{
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-31T03:00Z')});
@@ -27,9 +29,19 @@ test('Routine practice starts with ordinary occupied units, sent and settled las
   assert.equal(syncCollections(db),0);
   const preview=billingPreview(db,normal.lot,period);
   assert.ok(preview.IPL>0&&preview.electricity>0&&preview.water>0&&preview.pju>0);
-  assert.equal(preview.services,590000);
+  assert.equal(preview.services,770000);
   assert.equal(preview.issueTotal,preview.IPL+preview.electricity+preview.water+preview.pju+preview.services);
-  assert.deepEqual(preview.charges.map(c=>c.source).sort(),['Housekeeping','Manual']);
+  const contract=preview.charges.find(c=>c.code==='HK-BULAN');
+  assert.equal(contract.source,'Housekeeping');
+  assert.equal(contract.total,550000);
+  const bons=bonRows(db).sort((a,b)=>a.number.localeCompare(b.number));
+  assert.ok(bons.every(b=>b.lot===normal.lot&&b.period===period&&b.status==='Belum ditagih'&&b.lines.length===1));
+  assert.deepEqual(bons.map(({number,role,date,lines:[line],total})=>
+    [number,role,date,line.code,line.qty,line.rate,total]),[
+      ['000101/HK','hk','2026-10-21','BON-AQUA',2,20000,40000],
+      ['000102/HK','hk','2026-11-08','BON-GAS',1,150000,150000],
+      ['000103/TR','cs','2026-11-20','BON-LAUNDRY',2.5,12000,30000],
+    ]);
   assert.equal(db.credits.length+db.creditNotes.length+db.drafts.length,0);
   const owner=db.people.find(p=>p.lot===normal.lot&&p.kind==='Pemilik');
   assert.equal(owner.members.length,2);
@@ -60,6 +72,13 @@ for(const [now,day,previous] of [
     assert.equal(normal.paymentDate,day);
     assert.ok(day<=dateKey(dateJakarta()));
     assert.equal(previous,db.invoices[0].period);
+    assert.equal(db.meters.length,normal.lots.length*2);
+    for(const meter of db.meters){
+      assert.equal(meter.cycle,true);
+      assert.equal(meter.date,billingCycle(meter.period).meterDue);
+    }
+    const {start,end}=billingCycle(period);
+    assert.ok(bonRows(db).every(b=>b.period===period&&b.date>=start&&b.date<=end&&b.date<=day));
     const actor='Finance Latihan';
     generateDraft(db,period,normal.lots,actor);
     const issued=postDraft(db,period,normal.lots,actor);
