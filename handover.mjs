@@ -146,7 +146,7 @@ export function saveEntry(db,mode,input,actor) {
   return next;
 }
 
-export function handoverDialog(ui,db,action,row,actor,finish,practiceLot){
+export function handoverDialog(ui,db,action,row,actor,finish,practiceLot,fixedUnit=false){
   const {modal,input,dateField,lot,detail,textarea,E,today}=ui;
   const reason=()=>textarea('reason','Alasan koreksi (min. 5 karakter)','',true);
   const save=(mode,values)=>{
@@ -159,8 +159,9 @@ export function handoverDialog(ui,db,action,row,actor,finish,practiceLot){
       v=>editForm(lotOf(db,v.lot),'auto'),'Buka STR');
   }
   if(action==='add-invite'){
-    return modal('Catat Undangan',lot(row?.lot||practiceLot)+dateField('invited','Tanggal undangan',today()),
-      v=>save('invite',v));
+    const field=fixedUnit?detail('No. Unit',row.lot):lot(row?.lot||practiceLot);
+    return modal('Catat Undangan',field+dateField('invited','Tanggal undangan',today()),
+      v=>save('invite',fixedUnit?{...v,lot:row.lot}:v));
   }
   if(!row?.lot) throw Error('Pilih baris unit terlebih dahulu.');
   const u=lotOf(db,row.lot), h=db.handover.find(r=>r.lot===u.lot);

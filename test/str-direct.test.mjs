@@ -175,3 +175,21 @@ test('STR change history includes unit changes in the same place without replaci
   assert.equal(unit.ajbChecked,true);
   assert.equal(db.handover.filter(h=>h.lot===lot).length,1);
 });
+test('Unit page fixes the lot on new records and invitations and protects the registered owner',async t=>{
+  const {show,db,unit}=setup(t);
+  const form=show('person-add',{lot},'unit');
+  assert.doesNotMatch(form.body,/name="lot"/);
+  await form.submit({lot:'P8A',name:'QA Resident',start:completed});
+  assert.equal(db.people.find(p=>p.name==='QA Resident').lot,lot);
+  const invite=show('add-invite',{lot},'unit');
+  await invite.submit({lot:'P8A',invited:completed});
+  assert.equal(db.handover.find(h=>h.lot===lot).invitations.length,1);
+  o.saveUnit(db,{lot,owner},actor);
+  const add=show('owner-add',{lot},'unit');
+  assert.doesNotMatch(add.body,/name="name"/);
+  await add.submit({name:'Another owner',start:completed});
+  assert.equal(unit.name,owner);
+  const p=db.people.find(p=>p.lot===lot&&p.kind==='Pemilik');
+  assert.equal(p.name,owner);
+  assert.throws(()=>show('person-end',p,'unit'),/Ubah unit/);
+});

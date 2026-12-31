@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {unitProfile,unitHome,unitMatches,unitResults} from '../unit-profile.mjs';
+import {unitProfile,unitHome,unitMatches,unitResults,unitPersonActions,unitHandoverActions} from '../unit-profile.mjs';
 import {upgrade,savePerson,addMember} from '../operations.mjs';
 import {money,statuses} from '../domain.mjs';
 
@@ -85,4 +85,29 @@ test('Requests, work orders and reminders are scoped to the unit and link back t
     'Pekerjaan selesai (1)','Permintaan selesai (1)','Tina','Lewat janji 08/11/2026','Menunggu GM','&lt;script>'])assert.ok(html.includes(key),key);
   assert.doesNotMatch(html,/UNIT_LAIN|<script>|Catat keberatan/);
   assert.deepEqual(db,before);
+});
+test('One unit page scopes people and handover actions to the current record and role',()=>{
+  const db=fixture(),html=view(db);
+  const list=(p,role='cs')=>unitPersonActions(db,lot,role,p).map(([id])=>id);
+  const owner=db.people.find(p=>p.kind==='Pemilik');
+  const renter=db.people.find(p=>p.name==='Ayu');
+  assert.match(html,/data-str-action="unit-edit" data-str-lot="Q7A"/);
+  assert.match(html,/data-unit-back/);
+  assert.match(html,/data-unit-person="renter-add" data-lot="Q7A"/);
+  assert.doesNotMatch(html,/data-unit-manage|Lot Master File/);
+  assert.deepEqual(list(null),['person-add','renter-add']);
+  assert.deepEqual(list(renter,'master'),['person-details','person-edit','member-add','person-end']);
+  assert.deepEqual(list({...renter,inactive:true}),['person-details']);
+  assert.deepEqual(list({...renter,lot:'P8A'}),[]);
+  assert.ok(!list(owner).includes('person-end'));
+  for(const role of ['fin','eng','hk']){
+    assert.deepEqual(list(renter,role),[]);
+    assert.deepEqual(unitHandoverActions({str:true},1,role),[]);
+  }
+  const actions=(str,n)=>unitHandoverActions({str},n,'cs').map(([id])=>id);
+  assert.ok(actions(false,0).includes('check-handover'));
+  assert.ok(actions(false,2).includes('add-invite'));
+  assert.ok(!actions(false,3).includes('add-invite'));
+  assert.ok(!actions(true,1).includes('check-handover'));
+  assert.ok(actions(true,1).includes('print-handover'));
 });

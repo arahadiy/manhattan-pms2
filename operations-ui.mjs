@@ -444,16 +444,28 @@ export function operationHandler(ui){
     const kind=p.kind||(action==='renter-add'?'Penyewa':action==='owner-add'?'Pemilik':'Penghuni');
     const defaultLot=p.lot||selectedLot(row)||practiceLot;
     const ownerName=db.units.find(u=>u.lot===defaultLot)?.name;
+    const lockedLot=p.id||screen==='unit';
+    const lockedOwner=kind==='Pemilik'&&lockedLot&&ownerName;
     const tenure=kind==='Penyewa';
-    modal(p.id?'Ubah Profil · '+p.lot:action==='owner-add'?'Input Owner':tenure?'Input Penyewa':'Tambah Penghuni',
-     (p.id?detail('No. Unit',p.lot):lot(defaultLot))+detail('Peran',kind)+input('name','Nama (demo)',p.name||(kind==='Pemilik'?ownerName:'')||'',required)+
+    const result=modal(p.id?'Ubah Profil · '+p.lot:action==='owner-add'?'Profil pemilik':tenure?'Input Penyewa':'Tambah Penghuni',
+     (lockedLot?detail('No. Unit',defaultLot):lot(defaultLot))+detail('Peran',kind)+
+     (lockedOwner?detail('Nama pemilik',ownerName)+'<small class="wide">Untuk koreksi nama atau pergantian pemilik, pilih Ubah unit.</small>':
+       input('name','Nama (demo)',p.name||(kind==='Pemilik'?ownerName:'')||'',required))+
      profile(p)+input('taxId','NPWP (fiktif)',p.taxId||'')+textarea('address','Alamat',p.address||'')+textarea('mailingAddress','Alamat surat',p.mailingAddress||'')+
      input('intercom','Interkom',p.intercom||'')+
      dateField('start','Tanggal mulai',ui.model.dateLabel(p.start)||today())+
      (tenure?input('months','Masa sewa (bulan)',leaseMonths(p),{type:'number',attrs:'min="1" max="120" step="1"'}):'')+
      dateField('end','Tanggal akhir',ui.model.dateLabel(p.end),tenure)+
      (tenure?'<small class="wide">Isi masa sewa untuk menghitung tanggal akhir, atau ketik tanggal akhir langsung. Hari terakhir tetap ditagihkan kepada penyewa.</small>':''),
-     expect(v=>saveResident(db,{...v,lot:p.id?p.lot:v.lot,id:p.id,kind},actor),'Profil disimpan.'));
+     expect(v=>{
+       const target=lockedLot?defaultLot:v.lot;
+       const name=lockedOwner||v.name;
+       if(kind==='Pemilik'){
+         const unit=o.lotOf(db,target);
+         if(unit.name&&unit.name!==String(name??'').trim())throw Error('Gunakan Ubah unit untuk koreksi nama atau pergantian pemilik.');
+       }
+       saveResident(db,{...v,name,lot:target,id:p.id,kind},actor);
+     },'Profil disimpan.'));
     if(tenure){
      const f=form(), fields=f.elements;
      const calculate=()=>{
@@ -465,7 +477,7 @@ export function operationHandler(ui){
      fields.start.addEventListener('change',calculate);
      fields.end.addEventListener('input',()=>{fields.months.value='';});
     }
-    return;
+    return result;
    }
    case 'member-add':{
     const p=activeResident(row);
@@ -494,7 +506,8 @@ export function operationHandler(ui){
    }
    case 'person-end':{
     const p=activeResident(row);
-    return modal('Terminate Lot · '+p.lot,detail('Penghuni',p.name)+dateField('day','Tanggal keluar',today())+
+    if(p.kind==='Pemilik')throw Error('Gunakan Ubah unit untuk mencatat pergantian pemilik dan alasannya.');
+    return modal('Catat keluar · '+p.lot,detail('Penghuni',p.name)+dateField('day','Tanggal keluar',today())+
       textarea('reason','Alasan keluar','',true)+name('Dicatat oleh',actor),
       expect(v=>endResident(db,p.id,v.day,actor,v.reason),'Penghuni dipindah ke riwayat.'));
    }
@@ -507,7 +520,7 @@ export function operationHandler(ui){
    case 'check-handover':
    case 'finish-handover':
     if(role&&!can(role,action))throw Error('Tindakan serah terima tidak tersedia untuk peran ini.');
-    return handoverDialog(ui,db,action,row,actor,finish,practiceLot);
+    return handoverDialog(ui,db,action,row,actor,finish,practiceLot,screen==='unit');
    case 'meter-add':
    case 'meter-edit':{
     const r=action==='meter-edit'?needRow(row):{};

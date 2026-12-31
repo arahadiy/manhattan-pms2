@@ -636,7 +636,7 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
 
 /* Unit actions stay beside the identifier on handover lists. */
 .data-grid.str-grid { --pin-status: 122px; }
-.str-grid .str-lot { color:var(--green); text-decoration:underline; text-underline-offset:3px; background:none; border:0; padding:0; font-weight:720; }
+.data-grid .str-lot { color:var(--green); text-decoration:underline; text-underline-offset:3px; background:none; border:0; padding:0; font-weight:720; }
 .str-grid .str-status { display:inline-block; border-radius:4px; color:#705017; background:#fff2d4; padding:.2rem .4rem; font-weight:600; }
 .str-grid .str-status.complete { color:var(--deep); background:#dff1e5; }
 .str-actions, .str-checks { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; }
@@ -679,7 +679,7 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
 .str-grid.str-work td:not(.pin) { min-width:0; }
 .str-work .str-actions { justify-content:flex-start; }
 .str-work td:nth-child(7) { line-height:1.6; }
-.str-grid .str-lot:hover { color:var(--ink); background:#d1ebd8; }
+.data-grid .str-lot:hover { color:var(--ink); background:#d1ebd8; }
 .table-tools .unit-scope select { width:auto; max-width:100%; }
 @media(max-width:780px) {
   .str-work th.pin-actions { width:138px; }

@@ -178,7 +178,7 @@ function linkedGuide(db,role) {
     !charge?'Tidak ada biaya perbaikan wastafel aktif pada WO ini. Pilih Acak Ulang untuk mengulang simulasi.':'';
   const title=label=>lot+' · '+label;
   if(role==='cs') return [
-    ['alur-unit',title('Periksa data unit'),'lot-master',lot,'Pemilik melaporkan kebocoran wastafel lewat WhatsApp. Cocokkan nama dan status STR, lalu kembali ke Panduan Latihan.',!!tr.verifiedDate],
+    ['alur-unit',title('Periksa data unit'),'str',lot,'Pemilik melaporkan kebocoran wastafel lewat WhatsApp. Cocokkan nama dan status STR, lalu kembali ke Panduan Latihan.',!!tr.verifiedDate],
     ['alur-laporan',title('Buat WO kebocoran'),confirmed?'done':'open',tr.id,
       !wo?'Pilih laporan, lalu Verifikasi → WO TO ENG → BUAT WO. Kembali ke Panduan Latihan dan pilih Engineering.':
         !routeOk?waiting:'WO '+wo.id+' terhubung. '+(closed?'Periksa bukti penutupan.':'Lanjutkan sebagai Engineering melalui Panduan Latihan.'),routeOk],
@@ -220,7 +220,7 @@ export function practiceGuide(db,role) {
   const steps={
     cs:[
       ['saldo','Periksa saldo tanpa mengubah tagihan','enquiries',c.overdue?db.invoices.find(i=>i.id===c.overdue)?.lot:'','Pilih nama dan Rincian saldo. Cocokkan sisa dan tanggal jatuh tempo.'],
-      ['search','Cari unit dan cek penghuni','lot-master',c.rented,'Cocokkan kode tower, lantai dan tipe. Periksa pemilik dan status STR.'],
+      ['search','Cari unit dan cek penghuni','str',c.rented,'Cocokkan kode tower, lantai dan tipe. Periksa pemilik dan status STR.'],
       ['route','Verifikasi laporan lain',request?.closedBy?'done':'open',request?.id,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
       ['family','Catat anggota keluarga','active',c.intake,'Pilih profil pemilik unit dan tambah satu anggota keluarga fiktif. Periksa profilnya.',db.people.some(p=>p.lot===c.intake&&p.members?.length)],
       ...(c.referral?[['cr','Cek rujukan sebelum STR','referrals',c.referral,'Laporan sebelum STR masuk ke Developer/CR. Catat PIC dan konfirmasi simulasi. Tidak ada pengiriman pesan.',db.referrals?.find(r=>r.id===c.referral)?.resolution]]:[]),

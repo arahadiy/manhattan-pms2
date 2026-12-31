@@ -1,5 +1,6 @@
 import {dateJakarta,dateKey,dateTimeLabel,money,statuses} from './domain.mjs';
-import {activePerson,earlierServices,chargeRows,coversComponent,currentPeriod,dateLabel,documentLabel,invoiceStatus,lotOf,normalizeCode,outstanding,periodLabel,unitSearch} from './operations.mjs';
+import {activePerson,earlierServices,chargeRows,coversComponent,currentPeriod,dateLabel,documentLabel,invoiceStatus,lotOf,normalizeCode,outstanding,periodLabel,rateFor,statusLabel,unitSearch} from './operations.mjs';
+import {can} from './permissions.mjs';
 import {visibleCase} from './cases.mjs';
 import {caseDue,caseLabel,casePic,caseStep} from './case-list.mjs';
 import {invoiceNumber} from './invoice-print.mjs';
@@ -41,10 +42,10 @@ export function unitResults(db,query,role,E){
     (results.length>12?'<p>Menampilkan 12 dari '+results.length+' unit. Perjelas pencarian.</p>':'');
 }
 
-export function unitHome(db,role,E){
+export function unitHome(db,role,E,inProfile=false){
   if(!access(role))return '';
   const practice=db.practice?.normal?.lot;
-  return '<section class="unit-picker"><div class="unit-find-row"><label for="unit-find">Ringkasan unit</label>'+
+  return '<section class="unit-picker"><div class="unit-find-row"><button type="button" data-unit-back>'+(inProfile?'← Kembali ke daftar':'Daftar unit')+'</button><label for="unit-find">Ringkasan unit</label>'+
     '<input type="search" id="unit-find" placeholder="Nomor unit atau nama terdaftar" autocomplete="off" aria-controls="unit-results">'+
     '<button type="button" class="primary" data-unit-search>Buka unit</button>'+
     (practice?'<button type="button" data-unit-open="'+E(practice)+'">Latihan · '+E(practice)+'</button>':'')+
@@ -56,7 +57,31 @@ function history(title,rows){
 }
 const empty=content=>'<p class="unit-empty">'+content+'</p>';
 
-function residents(db,u,day,E){
+// Use the same rules when resolving a button click against the latest record.
+export function unitPersonActions(db,lot,role,person=null){
+  if(!access(role)||!db.units.some(u=>u.lot===lot))return [];
+  const actions=[];
+  if(!person){
+    const owner=db.people.some(p=>p.lot===lot&&p.kind==='Pemilik'&&!p.inactive);
+    if(!owner)actions.push(['owner-add',db.units.find(u=>u.lot===lot).name?'Lengkapi profil pemilik':'Tambah pemilik']);
+    actions.push(['person-add','Tambah penghuni'],['renter-add','Tambah penyewa']);
+  }else{
+    if(!person.id||person.lot!==lot)return [];
+    actions.push(['person-details','Lihat profil']);
+    if(!person.inactive){
+      actions.push(['person-edit','Ubah profil']);
+      if(activePerson(person,dateOf(db))){
+        actions.push(['member-add','Tambah keluarga']);
+        if(person.kind!=='Pemilik')actions.push(['person-end','Catat keluar']);
+      }
+    }
+  }
+  return actions.filter(([action])=>can(role,action));
+}
+
+function residents(db,u,day,role,E){
+  const buttons=person=>'<div class="unit-follow">'+unitPersonActions(db,u.lot,role,person).map(([action,label])=>
+    '<button type="button" data-unit-person="'+action+'" data-lot="'+E(u.lot)+'" data-person-id="'+E(person?.id||'')+'">'+label+'</button>').join('')+'</div>';
   const active=[],past=[],future=[];
   for(const p of db.people){
     if(p.lot!==u.lot)continue;
@@ -64,7 +89,7 @@ function residents(db,u,day,E){
     const family=[...p.household||[],...(p.members||[]).map(m=>m.name+(m.relation?' ('+m.relation+')':''))];
     const text='<div class="unit-line"><strong>'+E(p.name)+'</strong> · '+E(p.kind)+
       '<small>'+E([dateLabel(p.start),dateLabel(ended)].filter(Boolean).join(' – '))+'</small>'+
-      (family.length?'<p>Anggota terdaftar · '+E(family.join(', '))+'</p>':'')+'</div>';
+      (family.length?'<p>Anggota terdaftar · '+E(family.join(', '))+'</p>':'')+buttons(p)+'</div>';
     if(activePerson(p,day))active.push(text);
     else if(!p.inactive&&p.start>day)future.push(text);
     else past.push(text);
@@ -73,7 +98,7 @@ function residents(db,u,day,E){
     if(r.lot===u.lot&&!db.people.some(p=>p.lot===u.lot&&p.kind==='Pemilik'&&p.name===r.name&&p.endedAt===r.end))
       past.push('<div class="unit-line">'+E(join([r.name,'Pemilik',r.end&&'sampai '+dateLabel(r.end)]))+'</div>');
   }
-  return '<section class="unit-block"><h2>Nama terdaftar saat ini</h2>'+
+  return '<section class="unit-block"><h2>Nama terdaftar saat ini</h2>'+buttons()+
     (active.join('')||empty('Belum ada profil penghuni aktif.'))+
     history('Akan masuk',future)+history('Riwayat penghuni dan pemilik',past)+'</section>';
 }
@@ -184,9 +209,35 @@ function billing(db,lot,period,day,E){
     '<p class="unit-empty">Cocokkan nama penanggung sebelum menyampaikan saldo. Finance mencatat pengiriman secara manual.</p></section>';
 }
 
-export function unitProfile(db,lot,role,E,period=currentPeriod()){
+export function unitHandoverActions(unit,count,role){
+  if(!access(role))return [];
+  const actions=[['handover-view','Rincian STR'],['handover-history','Riwayat perubahan']];
+  if(unit.str)actions.push(['print-handover','Cetak STR']);
+  else{
+    actions.push(['check-handover','Isi checklist']);
+    if(count<3)actions.push(['add-invite','Catat undangan']);
+    if(count)actions.push(['edit-invite','Ubah undangan']);
+  }
+  if(count)actions.push(['print-invite','Cetak undangan']);
+  return actions.filter(([action])=>can(role,action));
+}
+
+function unitDetails(db,unit,role,E,period){
+  const rate=rateFor(db,unit.lot,period);
+  const h=db.handover?.find(x=>x.lot===unit.lot);
+  const count=h?.invitations?.length||0;
+  const button=(action,label)=>'<button type="button" data-str-action="'+action+'" data-str-lot="'+E(unit.lot)+'">'+label+'</button>';
+  return '<details class="unit-more unit-archive"><summary>Data unit, tarif dan riwayat STR</summary>'+
+    '<p>'+E(join([unit.status,unit.gross&&'Luas gross '+unit.gross+' m²',unit.nop&&'NOP '+unit.nop,
+      'Sertifikat '+statusLabel(unit.certificate)]))+'</p>'+
+    (unit.guaranteeStart?'<p>Jaminan sewa · '+E(join([dateLabel(unit.guaranteeStart),dateLabel(unit.guaranteeEnd)]))+'</p>':'')+
+    '<p>'+E(periodLabel(period))+' · IPL '+E(money(rate.ipl))+'/m² · SF '+E(money(rate.sf))+'/m²</p>'+
+    '<div class="unit-follow">'+unitHandoverActions(unit,count,role).map(([id,label])=>button(id,label)).join('')+'</div></details>';
+}
+
+export function unitProfile(db,lot,role,E,period=currentPeriod(),ratePeriod=period){
   if(!access(role))return '';
-  const picker=unitHome(db,role,E);
+  const picker=unitHome(db,role,E,!!lot);
   if(!lot)return '<section class="panel">'+picker+'</section>';
   const unit=lotOf(db,lot), day=dateOf(db);
   const local={...db,units:[unit]};
@@ -199,10 +250,12 @@ export function unitProfile(db,lot,role,E,period=currentPeriod()){
     '<div class="unit-intro"><div><h1>Unit '+E(unit.lot)+'</h1><p>'+E(address)+'</p>'+
     '<p>Pemilik · <strong>'+E(unit.name||'Belum tercatat')+'</strong></p>'+
     '<p>PPJB '+E(documentLabel(unit,'ppjb'))+' · AJB '+E(documentLabel(unit,'ajb'))+'</p></div>'+
+    '<div class="unit-follow"><button type="button" data-str-action="unit-edit" data-str-lot="'+E(unit.lot)+'">Ubah unit</button>'+
     (role==='cs'?'<button type="button" data-bon="new" data-key="'+E(unit.lot)+'">Catat bon</button>':'')+
     '<button type="button" data-str-action="'+(unit.str?'edit-handover':'finish-handover')+'" data-str-lot="'+E(unit.lot)+'">'+(unit.str?'Ubah STR':'Proses STR')+'</button>'+
-    '<button type="button" data-unit-manage="'+E(unit.lot)+'">Kelola unit</button><button type="button" class="primary" data-unit-intake="'+E(unit.lot)+'">Catat permintaan</button></div>'+
+    '<button type="button" class="primary" data-unit-intake="'+E(unit.lot)+'">Catat permintaan</button></div></div>'+
+    unitDetails(db,unit,role,E,ratePeriod)+
     '<div class="unit-jump"><a href="#unit-requests">Permintaan dan WO</a><a href="#unit-billing">Tagihan dan pengiriman</a></div>'+
-    '<div class="unit-layout"><div>'+residents(local,unit,day,E)+work(local,role,day,E)+'</div>'+
+    '<div class="unit-layout"><div>'+residents(local,unit,day,role,E)+work(local,role,day,E)+'</div>'+
     billing(local,unit.lot,period,day,E)+'</div></section>';
 }

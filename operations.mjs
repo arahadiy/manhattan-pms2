@@ -187,7 +187,7 @@ export function saveLotType(db,input,actor) {
   if (!input.id&&existing) throw Error('Tipe dengan luas tersebut sudah terdaftar.');
   const details={id,type,area,gross,ipl:amount(input.ipl,'Tarif IPL'),sf:amount(input.sf,'Tarif SF')};
   if(existing?.count&&existing.type.toUpperCase()!==type) throw Error('Kode tipe yang sudah digunakan tidak dapat diganti.');
-  if(existing?.count&&existing.area!==area) throw Error('Luas unit yang sudah terdaftar diubah dari Lot Master File.');
+  if(existing?.count&&existing.area!==area) throw Error('Luas unit yang sudah terdaftar hanya dapat diubah oleh Master melalui Unit & STR → Ubah unit.');
   const entry=db.lotTypes.find(x=>x.id===id);
   if(entry) Object.assign(entry,details,{archived:null}); else db.lotTypes.push(details);
   writeAudit(db,'tipe unit',id,actor);

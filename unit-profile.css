@@ -7,6 +7,9 @@
 #unit-results:not(:empty) {padding-top:.8rem}
 #unit-results button,.unit-follow button,.unit-archive button {text-align:left;font-size:1rem}
 .unit-intro {padding:1rem;justify-content:space-between;background:var(--pale)}
+.unit-more {padding:0 1rem .65rem;font-size:1rem}
+.unit-line {border-top:1px solid var(--line);padding-top:.65rem}
+.unit-block .unit-follow,.unit-more .unit-follow {margin-top:.45rem}
 .unit-intro h1 {color:var(--deep)}
 .unit-layout,.unit-dues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .unit-block {padding:1rem;border-top:1px solid var(--line)}

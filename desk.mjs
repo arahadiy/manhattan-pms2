@@ -8,9 +8,9 @@ export function queues(role,today=dateKey(dateJakarta())) {
   const unit=r=>!!r.tower;
   const def=(title,screen,match,amount)=>({title,screen,match,amount});
   return {
-    inventory:def('Unit Queen & Prince','lot-master',unit),
-    owners:def('Unit dengan pemilik','lot-master',r=>unit(r)&&!!r.name),
-    handed:def('Unit Sudah STR',role==='eng'?'handover-list':'handover-report',r=>unit(r)&&!!r.str),
+    inventory:def('Unit Queen & Prince','str',unit),
+    owners:def('Unit dengan pemilik','str',r=>unit(r)&&!!r.name),
+    handed:def('Unit Sudah STR',role==='eng'?'handover-list':role==='fin'?'handover-report':'str',r=>unit(r)&&!!r.str),
     leases:def('Sewa aktif','renters',r=>activePerson(r,today)),
     expired:def('Penyewa kedaluwarsa','renters',r=>!r.inactive&&!!r.end&&r.end<today),
     pending:def(role==='eng'?'WO Engineering':role==='cs'?'WO CS':'WO Pending','wo',work),

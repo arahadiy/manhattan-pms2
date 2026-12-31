@@ -1,12 +1,14 @@
-# Manhattan PMS v2.11.0
+# Manhattan PMS v2.12.0
 
-## Mengubah data dari Serah Terima Unit
+## Satu halaman untuk unit dan serah terima
 
-1. Masuk sebagai TR atau Master. Pilih **Serah Terima Unit → Serah Terima** dan cari unit atau pemilik. Daftar utama berisi 308 unit Queen dan Prince. Empat unit contoh terdahulu tetap tersedia di **Daftar → Contoh lama**.
-2. Pilih **Proses STR** pada unit yang belum diserahterimakan. Isi nama pemilik jika masih kosong, periksa tanggal dan centang BAST, Kunci, serta House Rule. Catatan IPL dan SF dapat dibuka bila ada prabayar. Untuk menyimpan checklist bertahap, gunakan **Checklist Unit**.
-3. Untuk unit yang sudah diserahterimakan, pilih **Ubah STR** dan tulis alasan koreksi. Pembayaran dan tanggal yang terkait dengan transaksi Finance tetap dilindungi. Nomor unit membuka rincian, termasuk petugas dan data akses.
-4. Pilih **Ubah unit** untuk memperbarui pemilik, NOP, kesiapan atau dokumen langsung di daftar. Hanya Master yang dapat mengubah luas. Pilih **Koreksi nama** untuk memperbaiki ejaan tanpa mengakhiri profil. Pilih **Pergantian pemilik** jika kepemilikan sungguh berpindah. Cantumkan alasan perubahan nama. Lihat catatan lama dan baru di **Riwayat Perubahan**.
-5. Dari **Home → Unit Sudah STR** tersedia tombol yang sama. Finance dan Engineering tetap dapat melihat rincian sesuai hak akses masing-masing.
+1. Masuk sebagai TR atau Master. Pilih **Unit & STR**. Cari nomor unit, pemilik, penghuni, penyewa atau anggota keluarga aktif. Klik nomor unit atau tekan Enter jika hanya satu hasil. Dari Home, kolom **Ringkasan unit** membuka halaman yang sama.
+2. Pilih **Ubah unit** untuk mengisi pemilik, NOP, kesiapan, PPJB, AJB dan sertifikat. Hanya Master yang bisa mengubah luas. Pilih **Koreksi nama** untuk mempertahankan profil atau **Pergantian pemilik** untuk mengarsipkannya. Cantumkan alasan.
+3. Di **Nama terdaftar saat ini**, lengkapi profil pemilik, tambahkan penyewa, penghuni atau keluarga dan catat kepindahan. Nomor unit mengikuti halaman yang sedang dibuka.
+4. Pilih **Proses STR** atau **Ubah STR**. Untuk perubahan STR, tulis alasan koreksi. Tanggal dan pembayaran yang terikat transaksi Finance tetap dilindungi. Buka **Data unit, tarif dan riwayat STR** untuk checklist bertahap, undangan, riwayat dan cetak.
+5. Gunakan **Catat permintaan** untuk laporan baru. Pantau keluhan, WO, sisa tagihan, pengiriman invoice dan tindak lanjut Finance di halaman yang sama. Pilih **Kembali ke daftar** untuk kembali ke pencarian sebelumnya.
+
+Daftar utama mencakup 308 unit Queen dan Prince. Empat unit contoh lama tersedia di **Daftar → Contoh lama**. **Unduh CSV** menyertakan data unit dan STR sesuai filter. Untuk pembaruan massal, gunakan **Template unit** dan **Impor unit**. Finance dan Engineering tetap mengikuti hak akses masing-masing.
 
 ## Pemeriksaan buku bon
 
@@ -19,7 +21,7 @@ Jika ada salah ketik pada bon aktif yang belum ditagih atau pada batas buku, Fin
 
 ## Data unit
 
-Di Lot Master dan STR, centang PPJB dan AJB secara terpisah. Tanggal boleh kosong. Tidak diperlukan nomor dokumen. Catat ID Provider bila ada. Sidik jari dan wajah hanya menandai status pendaftaran tanpa menyimpan data biometrik.
+Di Unit & STR, centang PPJB dan AJB secara terpisah. Tanggal boleh kosong. Tidak diperlukan nomor dokumen. Catat ID Provider bila ada. Sidik jari dan wajah hanya menandai status pendaftaran tanpa menyimpan data biometrik.
 
 ## Latihan 308 unit
 
@@ -129,13 +131,13 @@ Buka **http://127.0.0.1:4173/** dan pilih **Customer Service (TR)**, **Engineeri
 
 ## Tenancy, serah terima, dan Finance
 
-- **Tenancy Management.** Gunakan Lot Master untuk mencari 308 kode unit Queen/Prince, mengisi pemilik demo, dan mencatat penghuni atau penyewa. Active Tenant menyediakan tindakan profil, keluarga, Terminate Lot dengan alasan, dan Handover. Form penyewa dapat menghitung akhir sewa dari jumlah bulan. Cari misalnya `Q 7A`, `Q-7A`, atau nomor lantai. Empat kode unit lama tetap tersedia untuk catatan demo yang sudah ada.
+- **Tenancy Management.** Daftar penghuni aktif, riwayat pemilik dan daftar penyewa lintas unit tetap tersedia. Untuk mengelola satu unit gunakan **Unit & STR**. Form penyewa dapat menghitung tanggal akhir sewa dari jumlah bulan.
 - **Serah Terima.** Pilih unit untuk mencatat hingga tiga undangan. Lengkapi checklist dan nama pemilik sebelum menyelesaikan STR.
 - **Engineering.** Pilih Pembacaan Meter, masukkan periode, meter awal/akhir, dan foto demo jika tersedia. Gunakan Koreksi untuk periode yang sudah dicatat. Periksa penanda pemakaian sebelum Finance menerbitkan tagihan.
 - **Finance.** Di Generate Invoices IPL SF atau Generate Invoice WE, gunakan View, Generate, Undo Generate bila perlu, lalu Post. Catat pembayaran di Daftar Invoice. Buka Debtor Account untuk mutasi lintas bulan. Tagihan MC mengikuti penyewa yang berlaku untuk periode itu, IPL break dan kredit IPL. Invoice OT menagih pemilik berdasarkan katalog layanan. Bukti pembayaran dan data bank asli tidak digunakan dalam demo.
 - **Master Data.** Master dapat menyimpan satu harga untuk semua unit atau lima harga menurut kelompok tipe. IPL & SF per Unit menampilkan 308 unit dengan filter dan perubahan tarif bertanggal efektif per unit atau untuk semua unit. Invoice terbit menyimpan nilai saat diterbitkan.
 - **Housekeeping.** Kontrak memilih paket mingguan atau bulanan yang aktif dari Master Data. Kuota dan harga sesuai unit disalin ketika kontrak disimpan. Siklus kontrak menghasilkan biaya OT saat penagihan.
-- **CSV.** Mulai dari Template CSV di Item Master, Lot Master, Active Tenant, atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
+- **CSV.** Pilih Template unit di Unit & STR atau Template CSV di Item Master, Active Tenant atau Pembacaan Meter. Tinjau baris sebelum menerapkan impor. Unduh CSV mengikuti filter pada tabel.
 - **Sinkronisasi.** Pilih Sinkronisasi untuk membuat ruang demo atau memasukkan kode yang sudah dibagikan. Peserta yang memegang kode dapat mengakses data ruang tersebut. Versi perubahan mencegah perangkat menimpa perubahan satu sama lain. Di server lokal ruang hanya bertahan selama proses server berjalan. Hosting menggunakan penyimpanan terpisah milik PMS2.
 
 ## Penyimpanan dan kapasitas
