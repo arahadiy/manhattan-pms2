@@ -1,3 +1,4 @@
+import {bookCheck} from './bon-register.mjs';
 // The accounting date controls a posting. A later payment against an old invoice
 // belongs to the payment month, never to the locked invoice month.
 import {dateJakarta,dateKey} from './domain.mjs';
@@ -23,6 +24,8 @@ export function reviewPeriod(db,period){
   const entries=(db.bankEntries||[]).filter(e=>!e.voided&&e.date.startsWith(period));
   const snapshot={count:bills.length,billed:bills.reduce((n,i)=>n+i.total,0),payments:sum(payments),credits:sum(notes),bank:sum(entries)};
   const checks=[];
+  const book=bookCheck(db,period,db.departmentReports?.find(r=>r.period===period&&r.kind==='hk'));
+  if(book.hold)checks.push(book.hold);
   const count=(n,label)=>{if(n)checks.push(n+' '+label)};
   // Count actual bon numbers, including partially billed tickets. A later invoice
   // may already include an earlier ticket that arrived after the regular run.

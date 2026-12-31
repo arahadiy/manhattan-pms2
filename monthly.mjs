@@ -144,7 +144,7 @@ export function buildingRun(db,period){
     if(p.reviewEarlier?.length)e.push('Periksa layanan bulan sebelumnya');
     if(r.group==='split')e.push('Penanggung terpisah');
     if(!e.length&&r.group==='ready'&&p.ready&&p.invoiceCount===1&&r.total>0){ready.push(r);continue;}
-    if(!e.length&&p.handoff&&r.reason===p.handoff&&(!hk.report||!eng.report)){
+    if(!e.length&&p.handoff&&r.reason===p.handoff&&(!hk.report||!eng.report||hk.book?.hold)){
       r.group='waiting';waiting.push(r);continue;
     }
     const duplicate=e.length&&['Meter belum ada','Tinjau SPV','Lengkapi penghuni','Lengkapi pemilik'].includes(r.reason);
@@ -161,7 +161,7 @@ export function issueBuilding(db,period,token,actor,role){
   authorize(actor,role);
   const plan=buildingRun(db,period);
   if(!token||plan.token!==token)fail('Data tagihan berubah. Periksa kembali unit siap dan totalnya.');
-  if(!plan.ready.length||!plan.hk.report||!plan.eng.report)fail('Belum ada unit siap. Periksa penyerahan HK dan Engineering.');
+  if(!plan.ready.length||plan.hk.book?.hold||!plan.hk.report||!plan.eng.report)fail('Belum ada unit siap. Periksa penyerahan HK dan Engineering.');
   const issued=issueMonthly(db,period,plan.ready,actor,role);
   db.audit.push({event:'terbit massal',entity:period,period,actor,at:new Date().toISOString(),count:issued.length,
     amount:plan.amount,hk:plan.hk.report.at,engineering:plan.eng.report.at,skipped:plan.held.length+plan.waiting.length});

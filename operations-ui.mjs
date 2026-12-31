@@ -4,7 +4,7 @@ import {requestCorrection,decideCorrection} from './approvals.mjs';
 import {billLabel,scopeLabel,draftRows,monthDetails,reviewHandover} from './batch-ui.mjs';
 import * as d from './domain.mjs';
 import * as o from './operations.mjs';
-import {handoverDialog} from './handover.mjs';
+import {handoverDialog,documentFields,accessFields} from './handover.mjs';
 import { leaseMonths, saveResident, endResident, saveLot, profileLabels } from './tenancy.mjs';
 
 const value = key => row=>row[key];
@@ -28,8 +28,11 @@ const personCols=[col('ID','id'),col('No. Unit','lot'),col('Nama','name'),col('P
   col('Email','email'),col('Mulai',r=>o.dateLabel(r.start)),col('Masa sewa (bulan)',leaseMonths),
   col('Akhir kontrak',r=>o.dateLabel(r.end)),col('Tanggal keluar',r=>o.dateLabel(r.endedAt)),
   col('Keluarga',familyNames)];
+const documentCols=['ppjb','ajb'].flatMap(key=>[col(key.toUpperCase(),r=>o.statusLabel(r[key+'Checked'])),
+  col('Tanggal '+key.toUpperCase(),r=>o.dateLabel(r[key+'Date']))]);
 const profileCols=[col('Tanggal lahir',r=>o.dateLabel(r.dob)),col('Jenis kelamin','sex'),col('Agama','religion'),
-  col('Alamat','address'),col('KTP (fiktif)','citizenId'),col('NPWP (fiktif)','taxId')];
+  col('Alamat','address'),col('KTP (fiktif)','citizenId'),col('NPWP (fiktif)','taxId'),
+  col('ID Provider','providerId'),col('Sidik jari',r=>o.statusLabel(r.fingerprint)),col('Wajah',r=>o.statusLabel(r.face))];
 const ownershipActions=[['person-edit','Ubah Profil','✎'],['member-add','Tambah Anggota','＋'],['person-details','Lihat Profil / Keluarga','◉'],['person-end','Terminate Lot','✓']];
 // Keep the original recipient on historical invoices, even after a sale or tenant change.
 export function accountRows(db,asOf=db.practice?.normal?.day||db.practice?.building?.day||d.dateKey(d.dateJakarta())) {
@@ -92,7 +95,7 @@ export const operationsScreens = {
     toolbar:[['type-add','Tambah Tipe','＋'],['type-edit','Ubah Tipe','✎'],['type-archive','Arsipkan Tipe','×']],rows:o.lotTypeRows},
   'lot-master': {columns:[col('No. Unit','lot'),col('Tower','tower'),col('Lantai','floor'),col('Tipe','type'),
     col('Luas net (m²)','area'),col('Luas gross (m²)','gross'),cash('IPL/m²',r=>r.rate.ipl),cash('SF/m²',r=>r.rate.sf),
-    col('Klaster','cluster'),col('NOP','nop'),col('Pemilik','name'),col('Status',unitStatus),col('Legal','legal')],
+    col('Klaster','cluster'),col('NOP','nop'),col('Pemilik','name'),col('Status',unitStatus),...documentCols,col('Sertifikat',u=>o.statusLabel(u.certificate))],
     toolbar:[['unit-edit','Ubah Unit','✎'],['owner-add','Input Owner','＋'],['owner-handover','Handover Unit','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:(db,period)=>db.units.map(u=>({...u,rate:o.rateFor(db,u.lot,period)}))},
   active:{columns:[...personCols,...profileCols],toolbar:[['owner-add','Input Owner','＋'],['person-add','Tambah Penghuni','＋'],...ownershipActions,
@@ -179,16 +182,17 @@ for (const key of ['invite','str','invite3','checklist','handover-report','hando
   section.columns=[col('No. Unit','lot'),col('Pemilik','name'),col('Status',r=>r.str?'Sudah STR':'Menunggu'),
     col('Tgl STR',r=>o.dateLabel(r.strDate)),col('Undangan',r=>r.invitations.map(o.dateLabel).join(' · ')),
     col('Checklist',r=>r.checks.length+' / '+o.handoverChecks.length),col('Petugas STR','officer')];
+  if (key==='checklist') section.columns.push(...documentCols);
   if (key==='str'||key==='handover-report'||key==='handover-list'){
     section.columns.splice(4,0,col('Tgl CMG',r=>o.dateLabel(r.details.cmgDate)),col('PIC',r=>r.details.pic),
-      col('PPJB',r=>r.details.ppjb||(r.checks.includes('PPJB')?'Lengkap':'Belum')),
+      ...documentCols,
       col('BAST',r=>r.details.bast||(r.checks.includes('BAST')?'Lengkap':'Belum')));
   }
   if (key==='invite'||key==='invite3') section.columns.push(...[0,1,2].map(i=>col('Undangan ke-'+(i+1),r=>o.dateLabel(r.invitations[i]))));
   section.toolbar.push(['handover-history','Riwayat Perubahan','◉']);
   section.rows=db=>db.units.map(u=>{
     const h=db.handover.find(x=>x.lot===u.lot);
-    return {...u,invitations:h?.invitations||[],checks:h?.checks||[],officer:h?.details?.officer,details:h?.details||{}};
+    return {...u,invitations:h?.invitations||[],checks:o.handoverChecks.filter(k=>h?.checks?.includes(k)),officer:h?.details?.officer,details:h?.details||{}};
   }).filter(r=>!section.three||r.invitations.length===3);
 }
 
@@ -231,8 +235,8 @@ export function caseSearch(row,columns,db,query) {
 }
 
 const importShapes={
-  'lot-master':{columns:['lot','owner','status','legal','guaranteeStart','guaranteeEnd'],apply:saveLot},
-  active:{columns:['lot','kind','name','start','end','household','months','dob','sex','religion','address','phone','email','citizenId','taxId'],apply:saveResident},
+  'lot-master':{columns:['lot','owner','status','ppjbChecked','ppjbDate','ajbChecked','ajbDate','certificate','guaranteeStart','guaranteeEnd'],apply:saveLot},
+  active:{columns:['lot','kind','name','start','end','household','months','dob','sex','religion','address','phone','email','citizenId','taxId','providerId','fingerprint','face'],apply:saveResident},
   meters:{columns:['lot','period','date','e0','e1','w0','w1'],apply:o.saveMeter},
   items:{columns:['code','description','price'],apply:(db,row)=>d.saveItem(db,row)}
 };
@@ -266,6 +270,8 @@ export function previewCSV(db,screen,text,actor,role) {
   const shape=importShapes[screen], [header,...rows]=parseCSV(text);
   if(!header||!rows.length||rows.length>500) throw Error('Impor membutuhkan 1–500 baris data.');
   const aliases=Object.fromEntries(shape.columns.map(k=>[k.toLowerCase(),k]));
+  if(screen==='lot-master') aliases.legal='legal';
+  if(screen==='active') aliases.telkom='providerId';
   const keys=header.map(x=>aliases[x.trim().toLowerCase()]);
   const required=({ 'lot-master':['lot','owner'],active:['lot','kind','name','start'],meters:shape.columns,items:shape.columns })[screen];
   if(keys.some(k=>!k)||new Set(keys).size!==keys.length||required.some(k=>!keys.includes(k))) throw Error('Kolom CSV berbeda dari template.');
@@ -280,7 +286,10 @@ export function previewCSV(db,screen,text,actor,role) {
       if(cells.length!==keys.length) throw Error('Jumlah kolom berbeda dari header.');
       const data=Object.fromEntries(keys.map((key,j)=>[key,cells[j].trim()]));
       const current=screen==='lot-master'?o.lotOf(draft,data.lot):null;
-      if(current) Object.assign(data,{status:data.status||current.status,legal:data.legal??current.legal,guaranteeStart:data.guaranteeStart??current.guaranteeStart,guaranteeEnd:data.guaranteeEnd??current.guaranteeEnd});
+      if(current) for(const key of ['ppjbChecked','ppjbDate','ajbChecked','ajbDate','certificate']){
+        if(data[key]==='') delete data[key];
+      }
+      if(current) Object.assign(data,{status:data.status||current.status,guaranteeStart:data.guaranteeStart??current.guaranteeStart,guaranteeEnd:data.guaranteeEnd??current.guaranteeEnd});
       const key=[data.lot||data.code,data.period,data.name,data.start].map(o.normalizeCode).join('|');
       if(seen.has(key)) throw Error('Baris ganda.');
       seen.add(key);
@@ -338,7 +347,7 @@ export function operationHandler(ui){
  }
  const profile=p=>input('phone','No. HP',p.phone||'',{type:'tel'})+input('email','Email',p.email||'',{type:'email'})+
    dateField('dob','Tanggal lahir',o.dateLabel(p.dob),false)+select('sex','Jenis kelamin',options(['Perempuan','Laki-laki']),p.sex||'',false)+
-   input('religion','Agama',p.religion||'')+input('citizenId','KTP (fiktif)',p.citizenId||'')+input('accessCard','Kartu akses',p.accessCard||'');
+   input('religion','Agama',p.religion||'')+input('citizenId','KTP (fiktif)',p.citizenId||'')+input('providerId','ID Provider',p.providerId||'')+accessFields(p);
  const form=()=>ui.dialog.querySelector('form');
  return (action,row,{db,period,actor,role,screen,finish,visibleRows,practiceLot='',batch={scope:'all',months:1},checkedLots=new Set()})=>{
   const contractNotice='<p class="notice wide">Hanya GM dapat membatalkan siklus yang sudah dimulai. Perubahan tidak boleh mengurangi siklus yang sudah ditagih.</p>';
@@ -402,7 +411,7 @@ export function operationHandler(ui){
      input('gross','Luas gross (m²)',u.gross??'',sizes)+
      input('cluster','Klaster',u.cluster||'')+input('nop','NOP (demo)',u.nop||'')+
      select('status','Kesiapan',ui.model.unitStates,u.status||ui.model.unitStates[0])+
-     select('legal','Legal',options(['PPJB','AJB','Sertifikat']),u.legal||'',false)+
+     documentFields(u,dateField,true)+
      dateField('guaranteeStart','Jaminan mulai',ui.model.dateLabel(u.guaranteeStart),false)+
      dateField('guaranteeEnd','Jaminan akhir',ui.model.dateLabel(u.guaranteeEnd),false),
     expect(v=>{
@@ -425,7 +434,7 @@ export function operationHandler(ui){
     modal(p.id?'Ubah Profil · '+p.lot:action==='owner-add'?'Input Owner':tenure?'Input Penyewa':'Tambah Penghuni',
      (p.id?detail('No. Unit',p.lot):lot(defaultLot))+detail('Peran',kind)+input('name','Nama (demo)',p.name||(kind==='Pemilik'?ownerName:'')||'',required)+
      profile(p)+input('taxId','NPWP (fiktif)',p.taxId||'')+textarea('address','Alamat',p.address||'')+textarea('mailingAddress','Alamat surat',p.mailingAddress||'')+
-     input('intercom','Interkom',p.intercom||'')+input('telkom','Telkom',p.telkom||'')+
+     input('intercom','Interkom',p.intercom||'')+
      dateField('start','Tanggal mulai',ui.model.dateLabel(p.start)||today())+
      (tenure?input('months','Masa sewa (bulan)',leaseMonths(p),{type:'number',attrs:'min="1" max="120" step="1"'}):'')+
      dateField('end','Tanggal akhir',ui.model.dateLabel(p.end),tenure)+
@@ -457,13 +466,16 @@ export function operationHandler(ui){
       detail('Tanggal lahir',o.dateLabel(m.dob))+detail('No. HP',m.phone)+detail('Email',m.email)+
       detail('Jenis kelamin',m.sex)+detail('Agama',m.religion)+detail('KTP (fiktif)',m.citizenId)+(m.kind?detail('NPWP (fiktif)',m.taxId)+detail('Alamat',m.address)+detail('Alamat surat',m.mailingAddress)+
       detail('Mulai',o.dateLabel(m.start))+(m.kind==='Penyewa'?detail('Masa sewa (bulan)',leaseMonths(m)||'Tanggal manual'):'')+
-      detail('Akhir kontrak',o.dateLabel(m.end))+detail('Tanggal keluar',o.dateLabel(m.endedAt))+detail('Alasan keluar',m.endReason):'')+detail('Kartu akses',m.accessCard)+'</section>';
+      detail('Akhir kontrak',o.dateLabel(m.end))+detail('Tanggal keluar',o.dateLabel(m.endedAt))+detail('Alasan keluar',m.endReason):'')+detail('ID Provider',m.providerId)+
+      detail('Sidik jari',o.statusLabel(m.fingerprint))+detail('Wajah',o.statusLabel(m.face))+'</section>';
     const members=[...(p.members||[]),...(p.household||[]).map(name=>({name,relation:'Keluarga'}))];
-    const show=(key,v)=>['start','end','dob'].includes(key)?o.dateLabel(v):v;
-    const changes=[...(p.profileHistory||[])].reverse().map(entry=>
+    const show=(key,v)=>['start','end','dob'].includes(key)?o.dateLabel(v):['fingerprint','face'].includes(key)?o.statusLabel(v):v;
+    const entries=[...(p.profileHistory||[])].reverse().map(entry=>({...entry,changes:entry.changes
+      .map(c=>c.key==='telkom'?{...c,key:'providerId'}:c).filter(c=>Object.hasOwn(profileLabels,c.key))})).filter(e=>e.changes.length);
+    const changes=entries.map(entry=>
       '<section class="profile-card wide">'+detail('Diubah oleh',entry.actor)+detail('Waktu',d.dateTimeLabel(entry.at))+
       entry.changes.map(c=>detail(profileLabels[c.key],(show(c.key,c.from)||'—')+' → '+(show(c.key,c.to)||'—'))).join('')+'</section>').join('');
-    const history=changes?'<details class="wide"><summary>Riwayat perubahan profil ('+p.profileHistory.length+')</summary>'+changes+'</details>':'';
+    const history=changes?'<details class="wide"><summary>Riwayat perubahan profil ('+entries.length+')</summary>'+changes+'</details>':'';
     return modal('Profil & Keluarga · '+p.lot,card(p)+history+members.map(card).join(''));
    }
    case 'person-end':{

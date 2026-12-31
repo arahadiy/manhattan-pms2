@@ -480,7 +480,7 @@ export function seed(now = new Date()) {
   assignStaff(db,pending.id,['QA Teknik 2']);
   addLine(db,pending.id,{code:'JS-001',qty:1,note:'Periksa selang pembuangan.'});
 
-  const checking = make(-2,'A-0202','Layanan Penghuni','Kartu akses perlu diverifikasi.','Pemilik','Visit');
+  const checking = make(-2,'A-0202','Layanan Penghuni','Akses pengenalan wajah perlu diverifikasi.','Pemilik','Visit');
   verifyRequest(db,checking.id,{date:checking.date,by:'QA CS 2'});
   make(-1,'A-0101','Plumbing','Keran wastafel bocor.');
   addWO(db,{

@@ -1,4 +1,17 @@
-# Manhattan PMS v2.9.0
+# Manhattan PMS v2.10.0
+
+## Pemeriksaan buku bon
+
+- Di **Housekeeping → Bon layanan**, pilih bulan invoice. PMS mengurutkan setiap seri berdasarkan nomor di semua unit, termasuk bon dari TR. Satu bon dengan beberapa layanan dihitung sekali. Contohnya, jika 000123/HK dan 000125/HK sudah masuk, cari 000124/HK di buku fisik.
+- Pilih **Atur rentang** untuk memasukkan nomor pertama dan terakhir yang dipakai, termasuk lembar batal. Ini membantu menemukan lembar yang hilang di awal atau akhir. Rentang yang sudah disimpan bisa diperluas. Jika seri berlanjut, pengecekan juga dimulai dari nomor terakhir periode sebelumnya. Gunakan penanda seri yang tercetak bila buku berganti. Periksa nomor tanpa urutan angka secara manual.
+- Bila lembar kosong rusak atau batal, HK memilih **Catat bon batal** dan memasukkan nomor asli, tanggal dan alasan. Unit boleh kosong. Riwayat mencatat petugas dan waktu. Nomor tetap terpakai dengan nilai Rp0. Jika sudah ada biaya, Finance mengajukan koreksi dengan alasan untuk disetujui GM.
+- Nomor yang belum jelas menahan penyerahan HK dan penerbitan tagihan bulanan. Finance bisa membuka **Periksa urutan bon**. Setelah buku berubah, serahkan ulang. Di latihan, tiga bon yang sudah diketahui unitnya hanya menahan unit terkait. Ada satu contoh lembar rusak di riwayat.
+
+Jika ada salah ketik pada bon aktif yang belum ditagih atau pada batas buku, Finance bisa mengajukan koreksi dari Bon layanan. GM memeriksa nomor lama, nomor baru, dan alasan di Persetujuan GM. Data berubah hanya setelah disetujui. Koreksi batas tidak bisa mengeluarkan bon yang sudah tercatat, termasuk bon batal.
+
+## Data unit
+
+Di Lot Master dan STR, centang PPJB dan AJB secara terpisah. Tanggal boleh kosong. Tidak diperlukan nomor dokumen. Catat ID Provider bila ada. Sidik jari dan wajah hanya menandai status pendaftaran tanpa menyimpan data biometrik.
 
 ## Latihan 308 unit
 
@@ -24,7 +37,7 @@ Tanggal tagihan latihan mengikuti tanggal hari ini atau tanggal 10, mana yang le
 
 ## Sumber biaya dan tanggal tagihan
 
-- **Housekeeping → Bon layanan** bisa diisi HK dan TR. Salin nomor bon fisik persis, termasuk nol di depan. Masukkan unit, tanggal, layanan dan jumlah. Pakai Tambah layanan bila satu bon berisi beberapa jenis barang. Nomor aktif yang sama diblokir di semua unit. Finance dan GM dapat memeriksa riwayat. Verifikasi fisik tetap dilakukan petugas.
+- **Housekeeping → Bon layanan** bisa diisi HK dan TR. Salin nomor bon fisik persis, termasuk nol di depan. Masukkan unit, tanggal, layanan dan jumlah. Pakai Tambah layanan bila satu bon berisi beberapa jenis barang. Nomor yang sudah dipakai atau dibatalkan diblokir di semua unit. Finance dan GM dapat memeriksa riwayat. Verifikasi fisik tetap dilakukan petugas.
 - **Engineering → Catat meter** menerima angka langsung atau CSV. Angka akhir sebelumnya menjadi awal. Hasil tidak wajar perlu ditinjau oleh petugas lain. Meter yang telah ditagih terkunci.
 - **Master Data → Katalog Barang & Jasa** mengatur tarif contoh. Perubahan tarif berlaku pada bon berikutnya. Untuk layanan baru yang hanya boleh lewat bon, pakai kode berawalan BON-. **Finance → Tagihan bulanan** menampilkan semua biaya yang siap ditagih tanpa mengetik ulang. Bon yang dicatat setelah penerbitan tetap terlihat sebagai layanan susulan. Bon yang belum ditagih menghambat tutup buku.
 - Periode di PMS2 adalah bulan invoice. Target tanggal 20 dari PMS1 digunakan sebagai batas otomatis. Contoh invoice Januari 2027 mencakup bon dan meter 21 November–20 Desember 2026, parkir tambahan 2 Desember–1 Januari, pengiriman paling lambat 3 Januari dan jatuh tempo 20 Januari. Input lama tetap pada periode asal. Kontrak dan WO mengikuti jadwal yang berlaku di PMS2.

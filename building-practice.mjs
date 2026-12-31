@@ -1,3 +1,4 @@
+import {cancelBlankBon} from './bon-register.mjs';
 import {dateJakarta,dateKey} from './domain.mjs';
 import {billingCycle,bonKey} from './cycle.mjs';
 import {saveBon} from './bon.mjs';
@@ -47,9 +48,11 @@ function serviceBook(db,cycle,random){
     if(i%5===0)tickets.push({lot,date:offset(cycle.start,(position+10+random(5))%days),
       lines:[{code:'BON-AQUA',qty:quantity('BON-AQUA')}]});
   }
+  tickets.push({date:cycle.end,spoiled:true});
   const start=10000+random(80000);
   tickets.sort((a,b)=>a.date.localeCompare(b.date)).forEach((ticket,i)=>{
     ticket.number=String(start+i).padStart(6,'0')+'/HK';
+    if(ticket.spoiled)cancelBlankBon(db,{number:ticket.number,date:ticket.date,reason:'Lembar rusak sebelum digunakan'},'Housekeeping Latihan','hk');
     if(ticket.lines)saveBon(db,ticket,'Housekeeping Latihan','hk');
   });
   return tasks;
@@ -69,7 +72,7 @@ export function createBuildingPractice(seed,now=new Date()){
     const owner=ownerName(i);
     saveUnit(db,{lot,owner,status:'Furnished ready',legal:'AJB'},tr);
     savePerson(db,{lot,name:owner,kind:'Pemilik',start:previous.start},tr);
-    saveHandover(db,{lot,complete:true,completed:previous.start,checks:handoverChecks,keys:2,cards:2},tr);
+    saveHandover(db,{lot,complete:true,completed:previous.start,checks:handoverChecks,keys:2},tr);
     // The preceding cycle supplies both registers and an ordinary comparison
     // for Engineering's anomaly checks. Only the current month is billable here.
     const power=Math.round(area*(1.3+random(16)/10)),water=6+random(16);

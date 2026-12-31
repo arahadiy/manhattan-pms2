@@ -1,5 +1,5 @@
 import {dateKey,dateJakarta,money,statuses} from './domain.mjs';
-import {activePerson,dateLabel,periodLabel,handoverChecks} from './operations.mjs';
+import {activePerson,dateLabel,periodLabel,handoverChecks,documentLabel,statusLabel} from './operations.mjs';
 
 // Identical predicates for each dashboard total and the list opened by that total.
 export function queues(role,today=dateKey(dateJakarta())) {
@@ -66,8 +66,8 @@ export function setupHandover(screens) {
       add(id,['print-invite','Cetak Undangan','▧']);
     }
     if(id==='str'||id==='handover-report'){
-      s.columns.push(col('Tower',r=>r.tower),...payment,col('Kunci',r=>r.details.keys),col('Kartu akses',r=>r.details.cards),
-        col('No. kartu',r=>r.details.accessCard),col('Interkom',r=>r.details.intercom),col('Telkom',r=>r.details.telkom));
+      s.columns.push(col('Tower',r=>r.tower),...payment,col('Kunci',r=>r.details.keys),col('Sidik jari',r=>statusLabel(r.details.fingerprint)),
+        col('Wajah',r=>statusLabel(r.details.face)),col('Interkom',r=>r.details.intercom),col('ID Provider',r=>r.details.providerId));
       add(id,['print-handover','Cetak STR','▧']);
     }
   }
@@ -83,15 +83,15 @@ export function handleHandover(action,r,{E,detail,modal,filtered,showPrint,role}
     const rows=filtered();
     if(!rows.length) throw Error('Tidak ada unit pada filter ini.');
     return print('Laporan Serah Terima · '+rows.filter(x=>x.str).length+' dari '+rows.length+' unit sudah STR',
-      '<table class="invoice-lines"><thead><tr><th>Unit</th><th>Pemilik</th><th>Tgl STR</th><th>Undangan</th><th>Checklist</th><th>Petugas</th></tr></thead><tbody>'+
-      rows.map(x=>'<tr>'+[x.lot,x.name,dateLabel(x.strDate)||(x.str?'Sudah STR':'Menunggu'),x.invitations.length,x.checks.length+' / '+handoverChecks.length,x.officer].map(v=>'<td>'+E(v||'–')+'</td>').join('')+'</tr>').join('')+'</tbody></table>');
+      '<table class="invoice-lines"><thead><tr><th>Unit</th><th>Pemilik</th><th>Tgl STR</th><th>Undangan</th><th>Checklist</th><th>PPJB</th><th>AJB</th><th>Petugas</th></tr></thead><tbody>'+
+      rows.map(x=>'<tr>'+[x.lot,x.name,dateLabel(x.strDate)||(x.str?'Sudah STR':'Menunggu'),x.invitations.length,x.checks.length+' / '+handoverChecks.length,documentLabel(x,'ppjb'),documentLabel(x,'ajb'),x.officer].map(v=>'<td>'+E(v||'–')+'</td>').join('')+'</tr>').join('')+'</tbody></table>');
   }
   if(!r) throw Error('Pilih baris unit terlebih dahulu.');
   const a=r.details;
   const summary=detail('Unit',r.lot)+detail('Pemilik',r.name)+detail('Petugas',r.officer)+detail('Tanggal STR',dateLabel(r.strDate)||(r.str?'Sudah STR':'Menunggu'))+
-    detail('Tgl CMG',dateLabel(a.cmgDate))+detail('PIC',a.pic)+detail('No. PPJB',a.ppjb)+detail('No. BAST',a.bast)+
+    detail('Tgl CMG',dateLabel(a.cmgDate))+detail('PIC',a.pic)+detail('PPJB',documentLabel(r,'ppjb'))+detail('AJB',documentLabel(r,'ajb'))+detail('No. BAST',a.bast)+
     detail('Riwayat undangan',r.invitations.map(dateLabel).join(' · '))+detail('Kelengkapan',r.checks.join(', '))+
-    detail('Kunci',a.keys)+detail('Kartu akses',a.cards)+detail('No. kartu akses',a.accessCard)+detail('Interkom',a.intercom)+detail('Telkom',a.telkom)+
+    detail('Kunci',a.keys)+detail('Sidik jari',statusLabel(a.fingerprint))+detail('Wajah',statusLabel(a.face))+detail('Interkom',a.intercom)+detail('ID Provider',a.providerId)+
     (role==='eng'?'':detail('Tgl bayar IPL/SF',dateLabel(a.paidDate))+detail('Bulan mulai',periodLabel(a.paidPeriod))+detail('Bulan dibayar',a.advanceMonths)+detail('Bulan berikutnya',a.nextMonths));
   if(action==='handover-view')return modal('Rincian serah terima · '+r.lot,summary);
   if(action==='print-invite'){

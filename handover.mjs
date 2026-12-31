@@ -1,5 +1,5 @@
 import {dateKey, dateTimeLabel} from './domain.mjs';
-import {dateLabel, periodLabel, lotOf, saveHandover, handoverChecks} from './operations.mjs';
+import {dateLabel, periodLabel, lotOf, saveHandover, handoverChecks, unitDocuments, documentLabel, statusLabel} from './operations.mjs';
 
 const text = value => String(value ?? '').trim();
 const hasPayment = a => !!(a?.paidDate || a?.paidPeriod || a?.advanceMonths);
@@ -9,18 +9,34 @@ const eventNames = {
   complete:'Serah terima', edit:'Koreksi STR'
 };
 const detailLabels = {
-  cmgDate:'Tanggal CMG',pic:'PIC',ppjb:'No. PPJB',bast:'No. BAST',officer:'Petugas STR',
+  cmgDate:'Tanggal CMG',pic:'PIC',bast:'No. BAST',officer:'Petugas STR',
   paidDate:'Tanggal bayar IPL/SF',paidPeriod:'Bulan mulai',advanceMonths:'Bulan dibayar',nextMonths:'Bulan berikutnya',
-  keys:'Jumlah kunci',cards:'Jumlah kartu',accessCard:'No. kartu akses',intercom:'Interkom',telkom:'Telkom'
+  keys:'Jumlah kunci',fingerprint:'Sidik jari',face:'Wajah',intercom:'Interkom',providerId:'ID Provider'
 };
-function fields(record) {
+// The hidden default makes unchecking work with the shared FormData serializer.
+function toggle(key,label,on) {
+  return '<label class="check-option"><input type="hidden" name="'+key+'" value="0">'+
+    '<input type="checkbox" name="'+key+'" value="1" '+(on?'checked':'')+'> '+label+'</label>';
+}
+export function documentFields(u,dateField,includeCertificate=false) {
+  return '<fieldset class="wide"><legend>Dokumen unit (opsional)</legend><div class="form-grid">'+
+    ['ppjb','ajb'].map(key=>toggle(key+'Checked',key.toUpperCase(),u[key+'Checked'])+
+      dateField(key+'Date','Tanggal '+key.toUpperCase()+' (opsional)',dateLabel(u[key+'Date']),false)).join('')+
+    (includeCertificate?toggle('certificate','Sertifikat',u.certificate):'')+'</div></fieldset>';
+}
+export function accessFields(record) {
+  return '<fieldset class="wide"><legend>Akses terdaftar (opsional)</legend><div class="form-grid">'+
+    toggle('fingerprint','Sidik jari',record.fingerprint)+toggle('face','Wajah',record.face)+'</div></fieldset>';
+}
+function fields(record,unit) {
   const r=record||{}, result={
     'Undangan':(r.invitations||[]).map(dateLabel).join(' · '),
-    'Checklist':(r.checks||[]).join(', '),'Tanggal STR':dateLabel(r.complete)
+    'Checklist':handoverChecks.filter(k=>r.checks?.includes(k)).join(', '),'Tanggal STR':dateLabel(r.complete),
+    PPJB:documentLabel(unit,'ppjb'),AJB:documentLabel(unit,'ajb')
   };
   for(const [key,label] of Object.entries(detailLabels)){
     const value=r.details?.[key];
-    result[label]=key.endsWith('Date')?dateLabel(value):key==='paidPeriod'?periodLabel(value):text(value);
+    result[label]=['fingerprint','face'].includes(key)?statusLabel(value):key.endsWith('Date')?dateLabel(value):key==='paidPeriod'?periodLabel(value):text(value);
   }
   return result;
 }
@@ -65,7 +81,7 @@ export function saveEntry(db,mode,input,actor) {
       b.officer=a.officer||actor;
       b.cmgDate=text(data.cmgDate)?dateKey(text(data.cmgDate)):'';
       if(text(data.cmgDate)&&!b.cmgDate) throw Error('Tanggal CMG tidak valid.');
-      for(const key of ['pic','ppjb','bast']){
+      for(const key of ['pic','bast']){
         b[key]=text(data[key]);
         if(b[key].length>100) throw Error(detailLabels[key]+' maksimal 100 karakter.');
       }
@@ -87,13 +103,14 @@ export function saveEntry(db,mode,input,actor) {
     }
   }
   const next={...h,...record};
-  const before=fields(h), after=fields(next);
+  const before=fields(h,u), after=fields(next,stage.units[0]);
   const changes=Object.keys(before).filter(k=>before[k]!==after[k]).map(label=>({label,from:before[label],to:after[label]}));
   if(!changes.length) throw Error('Tidak ada perubahan yang perlu disimpan.');
   const entry={event:eventNames[mode],entity:u.lot,actor,at:new Date().toISOString(),reason};
   next.changes=[...(h?.changes||[]),{...entry,changes}];
   if(h) Object.assign(h,next);
   else db.handover.push(next);
+  if(mode!=='invite'&&mode!=='invitationEdit') Object.assign(u,unitDocuments(stage.units[0]));
   if(record.complete) Object.assign(u,{str:true,strDate:record.complete});
   db.audit.push(entry);
   return next;
@@ -124,7 +141,11 @@ export function handoverDialog(ui,db,action,row,actor,finish,practiceLot){
       v=>save('invitationEdit',{lot:u.lot,invitations:h.invitations.map((_,i)=>v['invited'+i]),reason:v.reason}));
   }
   if(action==='handover-history'){
-    const entries=[...(h?.changes||[])].reverse();
+    const historyValue=(label,v)=>label==='Checklist'?text(v).split(', ').filter(k=>handoverChecks.includes(k)).join(', '):v;
+    const entries=[...(h?.changes||[])].reverse().map(entry=>({...entry,changes:entry.changes
+      .filter(c=>!(/kartu|no[.]? PPJB/i.test(c.label)))
+      .map(c=>({label:c.label==='Telkom'?'ID Provider':c.label,from:historyValue(c.label,c.from),to:historyValue(c.label,c.to)}))
+      .filter(c=>c.from!==c.to)})).filter(entry=>entry.changes.length);
     return modal('Riwayat Perubahan · '+u.lot,entries.length?entries.map(entry=>
       '<fieldset class="wide"><legend>'+E(entry.event)+' · '+E(dateTimeLabel(entry.at))+' · '+E(entry.actor)+'</legend>'+
       (entry.reason?'<p>'+E(entry.reason)+'</p>':'')+
@@ -145,7 +166,7 @@ export function handoverDialog(ui,db,action,row,actor,finish,practiceLot){
     const count=(key,label)=>input(key,label,a[key]??'',{type:'number',attrs:'min="0" max="999" step="1"'});
     const meta=key=>input(key,detailLabels[key],a[key]||'',{attrs:'maxlength="100"'});
     const intro=detail('Pemilik',unit.name)+detail('Undangan terakhir',dateLabel(r?.invitations.at(-1)))+
-      '<fieldset class="wide"><legend>Kelengkapan serah terima</legend>'+checks+'</fieldset>';
+      '<fieldset class="wide"><legend>Kelengkapan serah terima</legend>'+checks+'</fieldset>'+documentFields(unit,dateField);
     const payment=locked.payment?'<p class="wide notice">Perubahan pembayaran perlu diperiksa Finance. Periksa rekonsiliasi, draf atau invoice unit ini.</p>'+
       paymentKeys.map(k=>detail(detailLabels[k],fields(r)[detailLabels[k]])).join(''):
       dateField('paidDate','Tanggal bayar IPL/SF',dateLabel(a.paidDate),false)+
@@ -154,9 +175,9 @@ export function handoverDialog(ui,db,action,row,actor,finish,practiceLot){
     const body=mode==='checklist'?'':(locked.date?detail('Tanggal STR (terkait Finance)',dateLabel(unit.strDate)):
       dateField('completed','Tanggal STR',dateLabel(unit.strDate)||today()))+
       detail('Petugas STR',a.officer||actor)+dateField('cmgDate','Tanggal CMG',dateLabel(a.cmgDate),false)+
-      meta('pic')+meta('ppjb')+meta('bast')+payment+
-      count('keys','Jumlah kunci')+count('cards','Jumlah kartu akses')+input('accessCard','Nomor kartu akses',a.accessCard||'')+
-      input('intercom','Interkom',a.intercom||'')+input('telkom','Telkom',a.telkom||'')+(editing?reason():'');
+      meta('pic')+meta('bast')+payment+
+      count('keys','Jumlah kunci')+accessFields(a)+
+      input('intercom','Interkom',a.intercom||'')+input('providerId','ID Provider',a.providerId||'')+(editing?reason():'');
     return modal((editing?'Ubah STR':mode==='checklist'?'Checklist':'Selesaikan STR')+' · '+unit.lot,intro+body,
       (v,f)=>save(mode,{...v,lot:unit.lot,checks:f.getAll('checks')}));
   }

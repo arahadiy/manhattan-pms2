@@ -32,7 +32,7 @@ export function createNormalPractice(seed,now=new Date()){
     const {lot,owner,tenant}=u;
     saveUnit(db,{lot,owner,status:'Furnished ready',legal:'AJB'},tr);
     const person=savePerson(db,{lot,name:owner,kind:'Pemilik',start:since},tr);
-    saveHandover(db,{lot,checks:handoverChecks,complete:true,completed:since,keys:2,cards:2},tr);
+    saveHandover(db,{lot,checks:handoverChecks,complete:true,completed:since,keys:2,fingerprint:true,face:true},tr);
     if(lot===lots[0]){
       addMember(db,person.id,{name:'Ardi Angkasa',relation:'Suami'},tr);
       addMember(db,person.id,{name:'Nara Angkasa',relation:'Anak'},tr);

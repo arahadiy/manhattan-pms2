@@ -42,7 +42,7 @@ const assetTypes = new Map([
   ['/unit-profile.css','text/css; charset=utf-8'],
   ['/style.css', 'text/css; charset=utf-8'],
   ['/app.mjs', 'text/javascript; charset=utf-8'],
-  ...['readiness','readiness-ui','building-practice','bon','bon-ui','cycle','meter-entry','monthly','monthly-ui','normal-practice','unit-profile','handover','tenancy','batch-ui','pages','local-store','proofs','access-views','wo-review','periods','penalties','collections','collections-ui','bank','bank-ui','invoice-print','finance-ui','cases','case-list','case-intake','case-detail','approvals'].map(name=>['/'+name+'.mjs', 'text/javascript; charset=utf-8']),
+  ...['readiness','readiness-ui','building-practice','bon','bon-register','bon-ui','cycle','meter-entry','monthly','monthly-ui','normal-practice','unit-profile','handover','tenancy','batch-ui','pages','local-store','proofs','access-views','wo-review','periods','penalties','collections','collections-ui','bank','bank-ui','invoice-print','finance-ui','cases','case-list','case-intake','case-detail','approvals'].map(name=>['/'+name+'.mjs', 'text/javascript; charset=utf-8']),
   ['/desk.mjs', 'text/javascript; charset=utf-8'],
   ['/domain.mjs', 'text/javascript; charset=utf-8'],
   ['/demo-login.mjs', 'text/javascript; charset=utf-8'],

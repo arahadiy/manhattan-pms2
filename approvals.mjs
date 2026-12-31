@@ -3,6 +3,8 @@
 // until the GM reviews exactly the same values and the current business rules still pass.
 import * as o from './operations.mjs';
 import {money} from './domain.mjs';
+import {assertBonFree,validateBookRange} from './bon-register.mjs';
+import {assertOpen} from './periods.mjs';
 
 const kinds={
   'invoice-void':'Pembatalan invoice',
@@ -10,6 +12,8 @@ const kinds={
   'credit-note':'Penerbitan nota kredit',
   'credit-note-void':'Pembatalan nota kredit',
   'charge-void':'Pembatalan layanan',
+  'bon-number':'Koreksi nomor bon',
+  'bon-range':'Koreksi batas buku bon',
   'break-save':'Perubahan IPL break',
   'credit-save':'Pencatatan prabayar',
   'credit-void':'Pembatalan prabayar',
@@ -35,6 +39,8 @@ function normalize(db,action,input){
     case 'credit-save':return {lot:lot(),component:clean(input.component),start:clean(input.start),end:clean(input.end),reference:clean(input.reference),amount:clean(input.amount),reason};
     case 'verify-str':return {lot:lot(),creditId:clean(input.creditId),sfCreditId:clean(input.sfCreditId),reason};
     case 'credit-note':return {invoice:clean(input.invoice),amount:clean(input.amount),reason};
+    case 'bon-number':return {id:clean(input.id),period:clean(input.period),number:input.number,reason};
+    case 'bon-range':return {id:clean(input.id),period:clean(input.period),first:input.first,last:input.last,reason};
     case 'charge-void':return {id:clean(input.id),period:clean(input.period),reason};
     default:return {id:clean(input.id),reason};
   }
@@ -116,6 +122,38 @@ function prepare(db,action,p,actor){
           ' · nota ikut batal '+(notes.filter(n=>!n.voided).map(n=>n.id).join(', ')||'—');
       }
     }
+  }else if(action==='bon-number'){
+    assertOpen(db,p.period);
+    const rows=db.charges.filter(c=>c.bonId&&c.bonId===p.id);
+    const old=rows[0]?.bonNumber;
+    if(!old||rows.some(c=>c.period!==p.period||c.bonNumber!==old||c.lot!==rows[0].lot||c.voided))
+      throw Error('Pilih bon aktif yang belum ditagih dan belum pernah dibatalkan.');
+    if(old===p.number)throw Error('Nomor bon tidak berubah.');
+    if(db.invoices.some(i=>i.charges?.some(x=>x.bonId===p.id||rows.some(r=>r.id===x.id))))
+      throw Error('Nomor bon yang pernah ditagih tidak boleh diubah.');
+    if(db.practice?.building?.bons.some(t=>t.number===old||t.number===p.number))
+      throw Error('Nomor pada bon latihan sudah ditentukan.');
+    assertBonFree({...db,charges:db.charges.filter(c=>c.bonId!==p.id)},p.number);
+    snapshot.push(rows);
+    lot=rows[0].lot;
+    amount=sum(rows,r=>r.total);
+    detail=o.periodLabel(p.period)+' · '+old+' → '+p.number+' · '+rows.length+' layanan, biaya tetap';
+    locks=rows.map(c=>'charge:'+c.id);
+    stage('charges',c=>c.bonId===p.id,c=>({...c,bonNumber:p.number,reference:p.number}));
+    draft.audit.push({event:'koreksi nomor bon',actor,entity:p.id,lot,period:p.period,previous:old,number:p.number,reason:p.reason,at:new Date().toISOString()});
+  }else if(action==='bon-range'){
+    const book=db.bonBooks?.find(x=>x.period===p.period&&x.first===p.id);
+    if(!book)throw Error('Pilih batas buku yang sudah dicatat HK.');
+    validateBookRange(db,p,book);
+    if(book.first===p.first&&book.last===p.last)throw Error('Rentang bon tidak berubah.');
+    snapshot.push(book);
+    lot='Semua unit';
+    target=o.periodLabel(p.period);
+    detail=book.first+' – '+book.last+' → '+p.first+' – '+p.last;
+    locks=['book:'+p.period+':'+book.key];
+    const at=new Date().toISOString();
+    stage('bonBooks',b=>b===book,b=>({...b,first:p.first,last:p.last,correctedBy:actor,correctedAt:at}));
+    draft.audit.push({event:'koreksi batas buku bon',actor,entity:p.period,period:p.period,previous:[book.first,book.last],first:p.first,last:p.last,reason:p.reason,at});
   }else if(action==='charge-void'){
     const row=find(o.chargeRows(db,p.period),p.id);
     lot=row.lot;

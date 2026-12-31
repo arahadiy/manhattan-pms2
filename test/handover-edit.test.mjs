@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { seed } from '../domain.mjs';
 import * as o from '../operations.mjs';
 import { saveEntry } from '../handover.mjs';
-import { operationsScreens,operationHandler } from '../operations-ui.mjs';
+import { handleHandover } from '../desk.mjs';
+import { saveResident } from '../tenancy.mjs';
+import { operationsScreens,operationHandler,previewCSV,csvTemplate } from '../operations-ui.mjs';
 
 const lot='Q7A', actor='QA CS', reason='Koreksi data uji';
-const complete={lot,completed:'14/12/2026',checks:o.handoverChecks,pic:'QA Ada',cmgDate:'12/12/2026',ppjb:'PP-01',bast:'BA-02'};
+const complete={lot,completed:'14/12/2026',checks:o.handoverChecks,pic:'QA Ada',cmgDate:'12/12/2026',ppjbChecked:true,bast:'BA-02'};
 const payment={paidDate:'12/12/2026',paidPeriod:'2026-12',advanceMonths:3};
 function setup(t){
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-30T12:00:00Z')});
@@ -29,14 +31,14 @@ test('STR entry starts with lot only and leaves updated row selected after savin
   assert.equal(dialog.body,'<unit>');
   const form=dialog.submit({lot:' q-7a '});
   assert.match(form.title,/Q7A/);
-  for(const field of ['cmgDate','pic','ppjb','bast','intercom','paidDate']) assert.ok(form.body.includes(field));
+  for(const field of ['cmgDate','pic','ppjbChecked','ppjbDate','ajbChecked','ajbDate','bast','intercom','paidDate','fingerprint','face','providerId']) assert.ok(form.body.includes(field));
   form.submit(complete,{getAll:()=>o.handoverChecks});
   assert.equal(ui.picked,lot);
   assert.equal(o.lotOf(db,lot).str,true);
   assert.throws(()=>dialog.submit({lot}),/sudah selesai/);
   const grid=operationsScreens.str, row=grid.rows(db).find(r=>r.lot===lot);
   const cols=Object.fromEntries(grid.columns.map(c=>[c.label,c.value(row)]));
-  assert.deepEqual([cols['Tgl CMG'],cols.PIC,cols.PPJB,cols.BAST],['12/12/2026','QA Ada','PP-01','BA-02']);
+  assert.deepEqual([cols['Tgl CMG'],cols.PIC,cols.PPJB,cols.BAST],['12/12/2026','QA Ada','Ya','BA-02']);
 });
 
 test('Invitation corrections keep three entries in chronological order and cannot pass STR',t=>{
@@ -59,8 +61,8 @@ test('Invitation corrections keep three entries in chronological order and canno
 
 test('STR corrections preserve checklist, date and person history and cannot invalidate an earlier request',t=>{
   const db=setup(t);
-  saveEntry(db,'checklist',{lot,checks:['PPJB']},actor);
-  unchanged(db,()=>saveEntry(db,'complete',{...complete,checks:['PPJB']},actor),/checklist/);
+  saveEntry(db,'checklist',{lot,checks:[],ppjbChecked:true},actor);
+  unchanged(db,()=>saveEntry(db,'complete',{...complete,checks:[]},actor),/checklist/);
   saveEntry(db,'complete',complete,actor);
   db.requests.push({lot,date:'16/12/2026'});
   const edit=data=>saveEntry(db,'edit',{lot,reason,...data},'QA Editor');
@@ -68,7 +70,7 @@ test('STR corrections preserve checklist, date and person history and cannot inv
   unchanged(db,()=>edit({cmgDate:'31/02/2026'}),/CMG/);
   unchanged(db,()=>edit({completed:'17/12/2026'}),/laporan/);
   unchanged(db,()=>edit({checks:['BAST']}),/checklist/);
-  const h=edit({completed:'15/12/2026',pic:'QA B',accessCard:'QA-001'});
+  const h=edit({completed:'15/12/2026',pic:'QA B',fingerprint:true});
   assert.equal(o.lotOf(db,lot).strDate,'2026-12-15');
   assert.equal(h.details.officer,actor);
   assert.equal(h.details.pic,'QA B');
@@ -106,4 +108,93 @@ test('A new prepayment claim cannot silently change a draft or a posted month',t
   db.invoices[0].period='2026-11';
   current();
   assert.ok(o.strHold(db,lot,'2027-01'));
+});
+
+test('STR needs only its three operational checks, with access and legal documents optional',t=>{
+  const db=setup(t);
+  assert.deepEqual(o.handoverChecks,['BAST','Kunci','House Rule']);
+  const h=saveEntry(db,'complete',{lot,completed:complete.completed,checks:o.handoverChecks},actor);
+  assert.ok(h.complete);
+  assert.equal(h.details.fingerprint,false);
+  assert.equal(h.details.face,false);
+  assert.deepEqual(['accessCard','cards','ppjb','telkom'].filter(k=>k in h.details),[]);
+  const unit=o.lotOf(db,lot);
+  assert.equal(unit.ppjbChecked,false);
+  assert.equal(unit.ajbChecked,false);
+  unchanged(db,()=>saveEntry(db,'edit',{lot,reason,ppjbChecked:true,ppjbDate:'31/02/2026'},actor),/PPJB/);
+  const edited=saveEntry(db,'edit',{lot,reason,ppjbChecked:true,ajbChecked:true,ajbDate:'20/12/2026',
+    fingerprint:'1',face:'0',providerId:'001-A'},actor);
+  assert.equal(edited.details.fingerprint,true);
+  assert.equal(edited.details.face,false);
+  assert.equal(edited.details.providerId,'001-A');
+  assert.deepEqual([unit.ppjbChecked,unit.ppjbDate,unit.ajbChecked,unit.ajbDate],[true,'',true,'2026-12-20']);
+  for(const key of ['lot-master','checklist','str','handover-list','handover-report']){
+    const grid=operationsScreens[key],row=grid.rows(db,'2026-12').find(r=>r.lot===lot);
+    const cols=Object.fromEntries(grid.columns.map(c=>[c.label,c.value(row)]));
+    assert.deepEqual([cols.PPJB,cols['Tanggal PPJB'],cols.AJB,cols['Tanggal AJB']],['Ya','','Ya','20/12/2026']);
+  }
+  o.saveUnit(db,{lot,owner:unit.name,ppjbDate:'01/01/2025',ajbChecked:'0',ajbDate:'20/12/2026'},actor);
+  const row=operationsScreens.str.rows(db).find(r=>r.lot===lot);
+  assert.deepEqual([row.ppjbDate,row.ajbChecked,row.ajbDate],['2025-01-01',false,'']);
+  const detail=(k,v)=>k+' '+(v??'')+' ';
+  const summary=handleHandover('handover-view',row,{detail,modal:(_,body)=>body});
+  assert.match(summary,/PPJB Ya · 01\/01\/2025/);
+  assert.match(summary,/ID Provider 001-A/);
+  assert.doesNotMatch(summary,/kartu|Telkom|No\. PPJB/i);
+});
+
+test('Legacy STR and resident history keep original data without showing card or PPJB numbers',t=>{
+  const db=setup(t),unit=o.lotOf(db,lot);
+  Object.assign(unit,{legal:'Sertifikat',str:true,strDate:'2026-12-14'});
+  delete unit.ppjbChecked;
+  delete unit.certificate;
+  const legacy={lot,checks:['PPJB','BAST','Kunci','Kartu akses','House Rule'],invitations:[],complete:unit.strDate,
+    details:{telkom:'00123',ppjb:'SECRET-PP',accessCard:'SECRET-CARD',cards:2},changes:[{event:'STR',actor,at:'2026-12-14T01:00:00Z',
+      changes:[{label:'No. PPJB',to:'SECRET-PP'},{label:'No. kartu akses',to:'SECRET-CARD'},
+        {label:'Telkom',to:'00123'},{label:'Checklist',to:'Kunci, Kartu akses'}]}]};
+  db.handover.push(legacy);
+  const person={lot,id:'RES-OLD',name:'QA Resident',kind:'Penghuni',start:'2026-01-01',telkom:'00900',
+    accessCard:'SECRET-CARD',members:[{name:'QA member',telkom:'00901'}],
+    profileHistory:[{actor,at:'2026-12-14T01:00:00Z',changes:[{key:'accessCard',to:'SECRET-CARD'},{key:'telkom',to:'00900'}]}]};
+  db.people.push(person);
+  o.upgrade(db);
+  assert.equal(unit.ppjbChecked,true);
+  assert.equal(unit.certificate,true);
+  assert.equal(legacy.details.providerId,'00123');
+  assert.equal(person.providerId,'00900');
+  assert.equal(person.members[0].providerId,'00901');
+  const row=operationsScreens.str.rows(db).find(r=>r.lot===lot);
+  assert.deepEqual(row.checks,o.handoverChecks);
+  const detail=(k,v)=>k+' '+(v??'')+' ',modal=(_,body)=>body;
+  const show=operationHandler({detail,modal,E:String});
+  for(const body of [handleHandover('handover-view',row,{detail,modal}),
+    show('handover-history',row,{db,actor}),show('person-details',person,{db,actor})]){
+    assert.match(body,/ID Provider/);
+    assert.doesNotMatch(body,/kartu|telkom|No\. PPJB|SECRET/i);
+  }
+  o.saveUnit(db,{lot,owner:unit.name,ppjbChecked:false},actor);
+  o.upgrade(db);
+  assert.equal(unit.ppjbChecked,false);
+  assert.equal(unit.legal,'Sertifikat');
+  assert.equal(legacy.details.ppjb,'SECRET-PP');
+  assert.equal(legacy.changes[0].changes[0].to,'SECRET-PP');
+});
+
+test('Unit CSV accepts old legal statuses and independent new flags. Provider IDs and registration are editable.',t=>{
+  const db=setup(t);
+  assert.match(csvTemplate('lot-master'),/ppjbChecked,ppjbDate,ajbChecked,ajbDate/);
+  const initial=previewCSV(db,'lot-master','lot,owner,legal\nQ7A,QA Owner,AJB',actor).draft;
+  const draft=previewCSV(initial,'lot-master','lot,owner,ppjbChecked,ppjbDate,ajbChecked,ajbDate\nQ7A,QA Owner,Ya,05/05/2025,,',actor).draft;
+  const unit=o.lotOf(draft,lot);
+  assert.deepEqual([unit.ppjbChecked,unit.ppjbDate,unit.ajbChecked,unit.ajbDate],[true,'2025-05-05',true,'']);
+  assert.throws(()=>previewCSV(draft,'lot-master','lot,owner,ppjbChecked\nQ7A,QA Owner,PP-123',actor),/Ya atau Tidak/);
+  const residents=previewCSV(draft,'active','lot,kind,name,start,providerId,face,fingerprint\nQ7A,Penghuni,QA Resident,01/01/2026,00321,Ya,Tidak',actor).draft;
+  const p=residents.people.find(p=>p.name==='QA Resident');
+  assert.deepEqual([p.providerId,p.face,p.fingerprint],['00321',true,false]);
+  saveResident(residents,{id:p.id,lot,name:p.name,start:p.start,kind:p.kind,face:'0',fingerprint:'1'},actor);
+  assert.deepEqual([p.providerId,p.face,p.fingerprint],['00321',false,true]);
+  assert.deepEqual(p.profileHistory[0].changes.map(c=>c.key),['fingerprint','face']);
+  o.addMember(residents,p.id,{name:'QA Child',relation:'Anak',face:true},actor);
+  assert.equal(p.members[0].face,true);
+  unchanged(residents,()=>saveResident(residents,{lot,kind:'Pemilik',name:'Test owner',start:p.start,face:'base64-photo'},actor),/Wajah/);
 });

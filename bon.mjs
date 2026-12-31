@@ -1,7 +1,8 @@
+import {assertBonFree} from './bon-register.mjs';
 import {dateJakarta,dateKey,isPackage,itemRate} from './domain.mjs';
 import {addCharge,lotOf,normalizeCode} from './operations.mjs';
 import {assertOpen} from './periods.mjs';
-import {billingCycle,invoicePeriod,isoDay,bonKey,isParking} from './cycle.mjs';
+import {billingCycle,invoicePeriod,isoDay,isParking} from './cycle.mjs';
 
 export const bonPeriod=date=>invoicePeriod(date,'service');
 export const bonWindow=billingCycle;
@@ -13,7 +14,7 @@ export function bonCatalog(db,lot){
 }
 
 // A physical ticket can contain multiple items. Its number is a string throughout.
-// One active number per building, across units, periods and departments.
+// Once used or cancelled, its number remains reserved across all departments.
 export function saveBon(db,input,actor,role){
   if(!['hk','cs'].includes(role)||!actor?.trim())throw Error('Hanya Housekeeping atau TR yang dapat mencatat bon.');
   const u=lotOf(db,input.lot);
@@ -23,14 +24,7 @@ export function saveBon(db,input,actor,role){
   assertOpen(db,period);
   if(db.ownership.some(x=>x.lot===u.lot&&x.end>date))throw Error('Tanggal layanan mendahului pemilik saat ini. Periksa riwayat pemilik bersama TR.');
   const number=input.number;
-  if(typeof number!=='string'||!number.trim()||number!==number.trim()||number.length>64||
-    /[\p{Cc}\p{Cf}]/u.test(number)||!/[\p{L}\p{N}]/u.test(number))
-    throw Error('Salin nomor bon fisik persis, tanpa spasi awal atau akhir (maks. 64 karakter).');
-  const key=bonKey(number);
-  const existing=db.charges.find(c=>!c.voided&&bonKey(c.bonNumber||c.reference)===key);
-  if(existing)throw Error('Nomor bon sudah dicatat untuk '+existing.lot+'. Periksa riwayat bon.');
-  if(db.orders.some(w=>bonKey(w.id)===key)||db.contracts.some(c=>bonKey(c.id)===key))
-    throw Error('Nomor sama dengan referensi WO atau kontrak. Periksa bon fisik.');
+  assertBonFree(db,number);
   if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>20)throw Error('Masukkan 1–20 layanan per bon.');
   const seen=new Set(), catalog=bonCatalog(db,u.lot);
   const stage={...db,charges:db.charges.slice(),audit:[]}, rows=[];
@@ -58,13 +52,14 @@ export function saveBon(db,input,actor,role){
 export function bonRows(db){
   const billed=new Map(),tickets=new Map();
   for(const i of db.invoices)if(!i.voided)for(const row of i.charges||[])if(row.bonId)billed.set(row.id,i.id);
+  for(const t of db.cancelledBons||[])tickets.set(t.id,{...t,lines:[],total:0});
   for(const c of db.charges){
     if(!c.bonId)continue;
     if(!tickets.has(c.bonId))tickets.set(c.bonId,{id:c.bonId,lot:c.lot,number:c.bonNumber,date:c.serviceDate,period:c.period,
       actor:c.actor,role:c.bonRole,lines:[],total:0});
     const t=tickets.get(c.bonId);
     t.lines.push({id:c.id,code:c.code,label:c.label,qty:c.qty,quantityUnit:c.quantityUnit,rate:c.rate,total:c.total,
-      invoice:billed.get(c.id)||'',voided:!!c.voided});
+      invoice:billed.get(c.id)||'',voided:!!c.voided,...(c.voided?{voidReason:c.voided.reason,voidActor:c.voided.actor}:{})});
     if(!c.voided)t.total+=c.total;
   }
   return [...tickets.values()].reverse().map(t=>{

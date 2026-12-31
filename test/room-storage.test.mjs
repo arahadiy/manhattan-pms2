@@ -30,7 +30,7 @@ test('legacy room migrates on save, keeps its proof and isolates other rooms',as
  const data='data:text/plain;base64,QQ==';
  state.requests[0].attachment={name:'contoh.txt',data};
  const legacy=(method,revision)=>send('/api/demo-room',{method,headers:{
-  Authorization:'Bearer '+code,'X-PMS-Workflow':'6','Content-Type':'application/json'
+  Authorization:'Bearer '+code,'X-PMS-Workflow':'7','Content-Type':'application/json'
  },body:JSON.stringify({revision,state})});
  assert.equal((await legacy('POST',0)).status,201);
  const client=roomClient(send), current=await client(code);
@@ -94,7 +94,7 @@ test('older browser builds cannot publish a ledger without the new approval work
  const code=roomCode();
  await roomClient(send)(code,'POST',{revision:0,state:fixture()});
  const saved=await fresh(code);
- for(const version of [{},{'X-PMS-Workflow':'3'},{'X-PMS-Workflow':'4'},{'X-PMS-Workflow':'5'}])for(const op of ['upload','commit','']){
+ for(const version of [{},{'X-PMS-Workflow':'3'},{'X-PMS-Workflow':'4'},{'X-PMS-Workflow':'5'},{'X-PMS-Workflow':'6'}])for(const op of ['upload','commit','']){
   const res=await send('/api/demo-room',{method:'PUT',headers:{Authorization:'Bearer '+code,'X-PMS-Action':op,...version},body:'{}'});
   assert.equal(res.status,428);
  }

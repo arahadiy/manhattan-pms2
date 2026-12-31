@@ -4,7 +4,7 @@ import { dateKey } from './domain.mjs';
 export const profileLabels={
   name:'Nama', phone:'HP', email:'Email', dob:'Tanggal lahir', sex:'Jenis kelamin', religion:'Agama',
   citizenId:'KTP (fiktif)', taxId:'NPWP (fiktif)', address:'Alamat', mailingAddress:'Alamat surat',
-  intercom:'Interkom', telkom:'Telkom', accessCard:'Kartu akses', start:'Mulai', months:'Masa sewa (bulan)', end:'Akhir kontrak'
+  intercom:'Interkom', providerId:'ID Provider', fingerprint:'Sidik jari', face:'Wajah', start:'Mulai', months:'Masa sewa (bulan)', end:'Akhir kontrak'
 };
 
 // Older profiles stored only the two dates. Never round a partial month into a contractual term.
@@ -17,7 +17,7 @@ export function leaseMonths(p) {
 }
 
 function snapshot(p) {
-  return Object.fromEntries(Object.keys(profileLabels).map(k=>[k,k==='months'?leaseMonths(p):p[k]??'']));
+  return Object.fromEntries(Object.keys(profileLabels).map(k=>[k,k==='months'?leaseMonths(p):['fingerprint','face'].includes(k)?!!p[k]:p[k]??'']));
 }
 
 // The existing ledger is immutable. A correction may affect a new period, but may not

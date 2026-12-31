@@ -1,5 +1,5 @@
 import {dateJakarta,dateKey,dateTimeLabel,money,statuses} from './domain.mjs';
-import {activePerson,earlierServices,chargeRows,coversComponent,currentPeriod,dateLabel,invoiceStatus,lotOf,normalizeCode,outstanding,periodLabel,unitSearch} from './operations.mjs';
+import {activePerson,earlierServices,chargeRows,coversComponent,currentPeriod,dateLabel,documentLabel,invoiceStatus,lotOf,normalizeCode,outstanding,periodLabel,unitSearch} from './operations.mjs';
 import {visibleCase} from './cases.mjs';
 import {caseDue,caseLabel,casePic,caseStep} from './case-list.mjs';
 import {invoiceNumber} from './invoice-print.mjs';
@@ -197,7 +197,8 @@ export function unitProfile(db,lot,role,E,period=currentPeriod()){
     unit.str?join(['Sudah STR',dateLabel(unit.strDate)]):'Belum STR']);
   return '<section class="panel unit-profile">'+picker+
     '<div class="unit-intro"><div><h1>Unit '+E(unit.lot)+'</h1><p>'+E(address)+'</p>'+
-    '<p>Pemilik · <strong>'+E(unit.name||'Belum tercatat')+'</strong></p></div>'+
+    '<p>Pemilik · <strong>'+E(unit.name||'Belum tercatat')+'</strong></p>'+
+    '<p>PPJB '+E(documentLabel(unit,'ppjb'))+' · AJB '+E(documentLabel(unit,'ajb'))+'</p></div>'+
     (role==='cs'?'<button type="button" data-bon="new" data-key="'+E(unit.lot)+'">Catat bon</button>':'')+
     '<button type="button" data-unit-manage="'+E(unit.lot)+'">Kelola unit</button><button type="button" class="primary" data-unit-intake="'+E(unit.lot)+'">Catat permintaan</button></div>'+
     '<div class="unit-jump"><a href="#unit-requests">Permintaan dan WO</a><a href="#unit-billing">Tagihan dan pengiriman</a></div>'+

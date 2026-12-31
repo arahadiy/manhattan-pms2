@@ -1,3 +1,4 @@
+import {bookCheck} from './bon-register.mjs';
 // A department submission covers a named set of units in one invoice period.
 // Recompute the evidence when reading it. Imports and approved corrections can
 // replace a row without going through the screen that originally entered it.
@@ -52,6 +53,10 @@ function check(db,p,lot,kind,report,stamp){
 }
 export function handoffHold(db,unit,p,scope='all'){
   if(!usesReports(db)||scope==='ipl'||!buildingUnit(unit))return '';
+  if(scope!=='we'){
+    const {hold}=bookCheck(db,p,departmentReport(db,p,'hk'));
+    if(hold)return hold;
+  }
   const roles=scope==='we'?['eng']:scope==='ot'?['hk']:['hk','eng'];
   return roles.map(k=>check(db,p,unit.lot,k,departmentReport(db,p,k))).filter(Boolean).join(' · ');
 }
@@ -84,8 +89,10 @@ export function departmentStatus(db,period,kind){
     }
   }
   const total=lots.size;
+  const book=kind==='hk'?bookCheck(db,period,report):null;
+  if(book?.hold)ready.length=0;
   const cutoff=cycle.end, tooEarly=dateKey(dateJakarta())<cutoff;
-  return {period,kind,report,total,recorded,count:tickets.size,served:served.size,missing,ready,exceptions,changed,snapshots,
+  return {period,kind,report,book,total,recorded,count:tickets.size,served:served.size,missing,ready,exceptions,changed,snapshots,
     closed:!!closure(db,period),cutoff,tooEarly,complete:!!report&&ready.length===total};
 }
 export function submitDepartment(db,period,actor,role,values={}){
@@ -93,6 +100,7 @@ export function submitDepartment(db,period,actor,role,values={}){
   assertOpen(db,period);
   const status=departmentStatus(db,period,role);
   if(status.tooEarly)throw Error('Tunggu sampai tanggal tutup input.');
+  if(status.book?.problem)throw Error(status.book.problem);
   const {snapshots,count}=status;
   if(role==='hk'&&(!/^\d+$/.test(String(values.count??'').trim())||Number(values.count)!==count))
     throw Error('Jumlah bon fisik tidak cocok dengan '+count+' bon aktif. Cocokkan buku bon dan riwayat sebelum menyerahkan.');
@@ -110,7 +118,7 @@ export function submitDepartment(db,period,actor,role,values={}){
   const at=new Date().toISOString();
   const report={period,kind:role,actor:actor.trim(),at,snapshots,exceptions,
     ...(isExercise(db,period)?{simulationDay:status.cutoff}:{}),
-    ...(role==='hk'?{count,served:status.served}:{recorded:status.recorded})};
+    ...(role==='hk'?{count,served:status.served,bookStamp:status.book.register.stamp,cancelled:status.book.register.cancelled}:{recorded:status.recorded})};
   db.departmentReports=[...(db.departmentReports||[]).filter(r=>r.period!==period||r.kind!==role),report];
   db.audit.push({event:'penyerahan data '+departmentName(role),actor:report.actor,entity:period,at:report.at,
     period,count:report.count??report.recorded,units:Object.keys(snapshots).length,exceptions:Object.keys(exceptions)});

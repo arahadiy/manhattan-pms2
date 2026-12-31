@@ -21,7 +21,7 @@
 .bon-ticket[open] summary::before {content:"−"}
 .bon-ticket :is(summary:hover,summary:focus-visible),.bon-ticket[open] summary {background:var(--pale)}
 .bon-ticket small {display:block}
-.bon-number {white-space:pre-wrap}
+.bon-number {white-space:pre-wrap;font-variant-numeric:tabular-nums}
 .bon-badge {width:fit-content;font-size:1rem;font-weight:650;padding:.2rem .6rem;border-radius:.3rem}
 .bon-badge.issued {background:#def3e5;color:#165134}
 .bon-badge.waiting {background:#fff1d8;color:#7b420f}
@@ -80,4 +80,31 @@
   .input-tasks :is(.bon-slip,.reading-slip) {position:relative;gap:.08rem;padding:.65rem}
   .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) strong:last-child {position:absolute;right:.65rem;top:.45rem}
   .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) span:first-child {padding-right:7.8rem}
+}
+
+/* Reconcile the physical book separately from the searchable ticket history. */
+.bon-book {padding:.9rem 1rem;background:#f8faf8;border-bottom:1px solid var(--line);display:grid;gap:.65rem;min-width:0;overflow-wrap:anywhere;font-size:1.05rem}
+.bon-book h2 {font-size:1.18rem;color:var(--deep)}
+.bon-book small,.bon-book p {font-size:1rem;color:var(--muted)}
+.bon-book-head,.bon-gap {display:flex;align-items:center;justify-content:space-between;gap:.45rem .85rem;flex-wrap:wrap;min-width:0}
+.bon-book-head small {display:block}
+.bon-book-head>div {max-width:100%}
+.bon-book-head input {width:auto;max-width:100%}
+.bon-book summary {cursor:pointer;font-weight:650}
+.bon-book .bon-alert,.bon-detail .bon-reason {color:#804014}
+.bon-series-list:empty {display:none}
+.bon-series-list {display:grid;gap:.45rem;max-height:23rem;overflow:auto}
+.bon-series {border:1px solid var(--line);border-radius:var(--radius);background:white;min-width:0}
+.bon-series>.bon-book-head,.bon-gaps {padding:.55rem .8rem}
+.bon-gaps {background:#fff7e9;color:#704109}
+.bon-gap,.bon-gaps details {padding-top:.4rem}
+.bon-gap {justify-content:flex-start}
+.bon-gap .bon-actions {margin-left:auto}
+@media(max-width:540px) {
+ .bon-book {padding:.75rem;gap:.5rem}
+ .bon-book .bon-actions {width:100%;margin:0}
+ .bon-book button {flex:auto}
+ .bon-book-head input {flex:1}
+ .bon-book-head .bon-actions button {flex:1 0 auto}
+ .bon-gap:not(:last-child) {border-bottom:1px solid #e0cfb0;padding-bottom:.6rem}
 }

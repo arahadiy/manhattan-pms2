@@ -10,7 +10,7 @@ const examples=[
   ['Elektrikal','Pencahayaan','Lampu dapur berkedip setelah dinyalakan.'],
   ['Kebersihan','Unit','Sisa debu setelah pembersihan unit.'],
   ['Plumbing','Saluran air','Aliran air di kamar mandi lambat.'],
-  ['Layanan Penghuni','Akses','Kartu akses tidak terbaca di lobi.'],
+  ['Layanan Penghuni','Akses','Sidik jari tidak terbaca di lobi.'],
 ];
 
 function practiceRandom(seed) {
@@ -224,7 +224,7 @@ export function practiceGuide(db,role) {
       ['route','Verifikasi laporan lain',request?.closedBy?'done':'open',request?.id,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
       ['family','Catat anggota keluarga','active',c.intake,'Pilih profil pemilik unit dan tambah satu anggota keluarga fiktif. Periksa profilnya.',db.people.some(p=>p.lot===c.intake&&p.members?.length)],
       ...(c.referral?[['cr','Cek rujukan sebelum STR','referrals',c.referral,'Laporan sebelum STR masuk ke Developer/CR. Catat PIC dan konfirmasi simulasi. Tidak ada pengiriman pesan.',db.referrals?.find(r=>r.id===c.referral)?.resolution]]:[]),
-      ['handover','Selesaikan latihan STR','str',c.invite,'Pilih unit yang sudah diundang. Isi checklist, petugas, dan jumlah kunci serta kartu akses.',db.units.find(u=>u.lot===c.invite)?.str],
+      ['handover','Selesaikan latihan STR','str',c.invite,'Pilih unit yang sudah diundang. Lengkapi checklist dan jumlah kunci. Centang sidik jari atau wajah bila sudah terdaftar.',db.units.find(u=>u.lot===c.invite)?.str],
     ],
     eng:[
       ['meter-start','Catat meter yang belum masuk','meters',c.missing,'Pilih Tambah Meter. Mulai dari listrik '+c.missingStart[0]+' kWh dan air '+c.missingStart[1]+' m³. Coba tambah 240 kWh dan 9 m³. Unggah foto uji bila tersedia.',meter(c.missing)],

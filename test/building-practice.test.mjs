@@ -48,7 +48,11 @@ test('A fresh full-building exercise has standing meter baselines and only six o
   }
   const services=bonRows(db);
   assert.ok(services.some(b=>b.lines.length>1));
-  assert.equal(services.filter(b=>b.period!==period||b.status!=='Belum ditagih').length,0);
+  const cancelled=services.filter(b=>b.status==='Dibatalkan');
+  assert.equal(cancelled.length,1);
+  assert.equal(cancelled[0].total,0);
+  assert.match(cancelled[0].reason,/rusak/);
+  assert.ok(services.every(b=>b.period===period&&['Dibatalkan','Belum ditagih'].includes(b.status)));
   assert.ok(new Set(services.map(b=>b.lot)).size<305);
   assert.equal(new Set(services.map(b=>b.number)).size,services.length);
 });
@@ -99,7 +103,7 @@ test('Engineering can start first, HK can enter receipts out of order, then Fina
   submitDepartment(db,period,eng,'eng',{});
   for(const b of bons.toSorted((a,b)=>b.date.localeCompare(a.date)))recordBon(db,b);
   assert.ok(bons.every(b=>practiceMatch(db,'hk',b)==='done'));
-  const count=bonRows(db).length;
+  const count=bonRows(db).filter(b=>b.status!=='Dibatalkan').length;
   submitDepartment(db,period,hk,'hk',{count});
   const restored=JSON.parse(JSON.stringify(db));
   for(const team of ['hk','eng'])assert.equal(departmentStatus(restored,period,team).ready.length,308);
@@ -119,7 +123,7 @@ test('Engineering can start first, HK can enter receipts out of order, then Fina
     assert.equal(invoice.charges[0].bonNumber,t.number);
     assert.ok(invoicePrint(restored,invoice).includes('Bon '+t.number));
   }
-  assert.ok(bonRows(restored).every(b=>b.status==='Terbit'));
+  assert.ok(bonRows(restored).every(b=>b.status==='Terbit'||b.status==='Dibatalkan'&&b.total===0));
   assert.throws(()=>issueBuilding(restored,period,token,fin,'fin'));
   assert.equal(restored.invoices.length,308);
   const size=JSON.stringify(restored).length;

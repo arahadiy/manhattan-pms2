@@ -30,7 +30,7 @@ function unchanged(db,action){
   assert.throws(action,e=>e instanceof Error&&!(e instanceof TypeError)&&!(e instanceof ReferenceError));
   assert.ok(JSON.stringify(db)===before,'A rejected action must leave the ledger, handoffs and audit unchanged');
 }
-function extraBon(db,p,number='000287/HK'){
+function extraBon(db,p,number='000287/EXTRA'){
   return saveBon(db,{lot,date:billingCycle(p).end,number,
     lines:[{code:'BON-AQUA',qty:2},{code:'BON-GAS',qty:1}]},'QA TR','cs');
 }
