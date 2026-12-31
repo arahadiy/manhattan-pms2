@@ -72,6 +72,9 @@ export function financePage(screen,ui){
    case 'closing':return closingPanel(db,period,E,role);
  }};
  return '<div class="fin-wrap"><div class="panel table-tools">'+(screen==='collect'?'': '<label>Periode <input id="fin-period" type="month" min="2000-01" max="2099-12" value="'+E(period)+'"></label>')+
+ '<label class="fin-page-select">Menu Finance<select id="fin-page">'+
+ financePages.map(([id,title])=>'<option value="'+id+'"'+(id===screen?' selected':'')+'>'+E(title)+'</option>').join('')+
+ '</select></label>'+
  financePages.map(([id,title])=>'<button type="button" data-screen="'+id+'" '+(id===screen?'class="primary" aria-current="page"':'')+'>'+title+'</button>').join('')+
  '</div>'+body()+'</div>';
 }
@@ -107,7 +110,8 @@ export async function financeAction(dataset,ui){
  if(a==='settings'&&role==='master'){
    const p=db.penaltyPolicy;
    return modal('Atur denda · GM','<p class="notice wide">Invoice contoh mencantumkan 5%, 7%, 10%. Pastikan dasar, urutan dan waktu tiap tahap sesuai kebijakan gedung sebelum mengaktifkan.</p>'+
-     select('mode','Cara menghitung',Object.entries(modes),p?.mode||'off')+select('base','Dasar per invoice MC',[['ipl','Sisa IPL'],['principal','Sisa pokok tanpa denda']],p?.base||'ipl')+
+     '<p class="wide"><b>Batas total</b> menagih selisih hingga 5%, 7%, lalu 10%. <b>Tambahan per tahap</b> menagih 5%, lalu 7% dan 10% lagi.</p>'+
+     select('mode','Cara menghitung',Object.entries({...modes,difference:'Batas total',each:'Tambahan per tahap'}),p?.mode||'off')+select('base','Dasar per invoice MC',[['ipl','Sisa IPL'],['principal','Sisa pokok tanpa denda']],p?.base||'ipl')+
      input('start','Mulai berlaku',p?.start||period,{type:'month',required:true})+detail('Tahap I · 5%','Bulan pertama setelah bulan jatuh tempo')+
      input('second','Tahap II · 7% pada bulan ke-',p?.stages[1]||2,{type:'number',required:true})+
      input('third','Tahap III · 10% pada bulan ke-',p?.stages[2]||3,{type:'number',required:true})+

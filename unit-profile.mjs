@@ -45,8 +45,8 @@ export function unitResults(db,query,role,E){
 export function unitHome(db,role,E,inProfile=false){
   if(!access(role))return '';
   const practice=db.practice?.normal?.lot;
-  return '<section class="unit-picker"><div class="unit-find-row"><button type="button" data-unit-back>'+(inProfile?'← Kembali ke daftar':'Daftar unit')+'</button><label for="unit-find">Ringkasan unit</label>'+
-    '<input type="search" id="unit-find" placeholder="Nomor unit atau nama terdaftar" autocomplete="off" aria-controls="unit-results">'+
+  return '<section class="unit-picker"><div class="unit-find-row"><button type="button" data-unit-back>'+(inProfile?'← Daftar unit':'Daftar unit')+'</button><label for="unit-find">Ringkasan unit</label>'+
+    '<input type="search" id="unit-find" placeholder="Nomor unit atau nama" autocomplete="off" aria-controls="unit-results">'+
     '<button type="button" class="primary" data-unit-search>Buka unit</button>'+
     (practice?'<button type="button" data-unit-open="'+E(practice)+'">Latihan · '+E(practice)+'</button>':'')+
     '</div><div id="unit-results" aria-live="polite"></div></section>';
@@ -244,7 +244,7 @@ export function unitProfile(db,lot,role,E,period=currentPeriod(),ratePeriod=peri
   for(const table of ['invoices','orders','requests','referrals','people','ownership','contracts','charges','drafts']){
     local[table]=(db[table]||[]).filter(row=>row.lot===unit.lot);
   }
-  const address=join([unit.tower,unit.floor&&'Lantai '+unit.floor,unit.type&&'Tipe '+unit.type,unit.area&&unit.area+' m²',
+  const address=join([unit.tower,unit.floor&&'Lantai '+unit.floor,unit.type&&'Tipe '+unit.type,unit.area&&unit.area+'\u00a0m²',
     unit.str?join(['Sudah STR',dateLabel(unit.strDate)]):'Belum STR']);
   return '<section class="panel unit-profile">'+picker+
     '<div class="unit-intro"><div><h1>Unit '+E(unit.lot)+'</h1><p>'+E(address)+'</p>'+

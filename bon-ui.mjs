@@ -260,7 +260,8 @@ function openTicket(ui,initialLot,task,gap){
     input('lot','Unit',unit,{required:true,attrs:task?'readonly':'list="bon-lots" placeholder="Q7A" autocomplete="off"'})+
     dateField('date','Tanggal layanan',serviceDay)+
     '<datalist id="bon-lots">'+db.units.map(u=>'<option value="'+E(u.lot)+'"></option>').join('')+'</datalist>'+
-    input('number','Nomor bon',gap||'',{wide:true,required:true,attrs:numberAttrs+' placeholder="Salin persis dari bon fisik, termasuk nol di depan"'})+
+    input('number','Nomor bon',gap||'',{wide:true,required:true,attrs:numberAttrs+' placeholder="Contoh 000123"'})+
+    '<small class="wide">Salin persis dari bon fisik, termasuk nol di depan.</small>'+
     '<div class="wide bon-window" id="bon-window" aria-live="polite"></div>'+
     '<div class="wide" id="bon-lines"></div><small class="wide muted">Tarif contoh dapat diubah di Master Data.</small>'+
     '<div class="wide bon-sum"><button type="button" id="bon-add">Tambah layanan</button>'+
@@ -280,7 +281,15 @@ function openTicket(ui,initialLot,task,gap){
   const periodHint=form.querySelector('#bon-window'), total=form.querySelector('#bon-total');
   let index=0;
   const lineRows=()=>[...host.querySelectorAll('.bon-entry')];
-  const choices=bonCatalog(db,'').map(c=>[c.code,c.description+' ('+c.quantityUnit+')']);
+  // Keep the service name short. Show its unit with the quantity and rate.
+  const services=bonCatalog(db,'');
+  const names=new Set(), repeated=new Set();
+  const choices=services.map(c=>{
+    const title=c.description.replace(/ \(demo\)$/i,'');
+    if(names.has(title))repeated.add(title);
+    names.add(title);
+    return [c.code,title];
+  }).map(([code,title])=>[code,repeated.has(title)?title+' · '+code:title]);
   function refresh(){
     const day=dateKey(date.value);
     try{periodHint.textContent=day?windowLabel(bonPeriod(day)):'Isi tanggal lengkap untuk melihat bulan invoice.';}
@@ -293,6 +302,9 @@ function openTicket(ui,initialLot,task,gap){
       const item=row.querySelector('select'), qty=row.querySelector('input');
       const current=catalog.find(c=>c.code===item.value);
       for(const option of item.options)option.disabled=!!option.value&&!option.selected&&selected.includes(option.value);
+      const service=current||services.find(c=>c.code===item.value);
+      const label=qty.closest('label').querySelector('span');
+      label.firstChild.textContent=service?'Jumlah ('+service.quantityUnit+') ':'Jumlah ';
       const rated=Number.isSafeInteger(current?.price)&&current.price>0;
       const kg=current?.quantityUnit?.toLowerCase()==='kg';
       qty.inputMode=kg?'decimal':'numeric';

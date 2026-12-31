@@ -8,7 +8,7 @@ import {invoiceNumber,invoicePrint} from './invoice-print.mjs';
 import {invoiceLines} from './operations-ui.mjs';
 import {routineRows,issueMonthly,markDelivered,retractDelivery,payFull,asOf,exactTransfer} from './monthly.mjs';
 
-const title={waiting:'Menunggu tim',issued:'Sudah terbit',all:'Semua',ready:'Siap terbit',unsent:'Belum ada catatan kirim',unpaid:'Menunggu bayar',paid:'Lunas',split:'Penerima terpisah',held:'Perlu diperiksa'};
+const title={waiting:'Menunggu tim',issued:'Sudah terbit',all:'Semua',ready:'Siap terbit',unsent:'Kirim belum tercatat',unpaid:'Menunggu bayar',paid:'Lunas',split:'Penerima terpisah',held:'Perlu diperiksa'};
 const act=(E,action,label,key='',primary=false)=>'<button type="button" class="button '+(primary?'primary':'')+'" data-monthly="'+action+'" data-key="'+E(key)+'">'+E(label)+'</button>';
 const total=rows=>rows.reduce((n,r)=>n+r.total,0);
 const nav=(screen,label)=>'<button type="button" data-screen="'+screen+'">'+label+'</button>';

@@ -92,7 +92,7 @@ const E = escape;
 const tonight = () => d.dateJakarta();
 const btn = (name, text, icon = '', extra = '') => `<button type="button" class="button ${extra}" data-action="${name}">${icon ? `<span aria-hidden="true">${icon}</span> ` : ''}${E(text)}</button>`;
 const customer = [
-  ['items','Item Master File'], ['open','Tenant Request Belum Selesai'], ['done','Tenant Request Selesai'],
+  ['items','Katalog Barang & Jasa'], ['open','Tenant Request Belum Selesai'], ['done','Tenant Request Selesai'],
   ['wo','Work Order'], ['closed','Work Order Close'], ['report','Work Order Report'],['referrals','Rujukan Developer/CR'],
 ];
 const tenancy = [['lot-type','Lot Type'],['active','Active Tenant'],['inactive','Inactive Tenant'],['owners','Ownership History'],['renters','Penyewa']];
@@ -128,9 +128,9 @@ function shell(content) {
   const navigation=user?`<nav class="menu" id="main-menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
     <button type="button" class="menu-trigger" data-screen="cases"${screen==='cases'?' aria-current="page"':''}>Permintaan penghuni</button>
     ${managesUnits()?'<button type="button" class="menu-trigger" data-screen="str"'+(screen==='str'||screen==='unit'?' aria-current="page"':'')+'>Unit &amp; STR</button>':''}
-    ${group('Finance',financePages)}${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group(managesUnits()?'Undangan & laporan STR':'Serah Terima Unit',[...handoverCs,...handoverEng].filter(([id])=>id!=='str'||!managesUnits()))}
+    ${group('Finance',financePages)}${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group(managesUnits()?'Dokumen STR':'Serah Terima Unit',[...handoverCs,...handoverEng].filter(([id])=>id!=='str'||!managesUnits()))}
     ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.12.0</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('building-enter','Latihan 308 unit','')+btn('practice-enter','Latihan Q7A','')+btn('advanced-enter','Lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.12.0 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow"><span>MANAJEMEN PROPERTI · </span>DEMO 2.12.1</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Sewa berakhir',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('building-enter','Latihan 308 unit','')+btn('practice-enter','Latihan Q7A','')+btn('advanced-enter','Lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.12.1 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
 const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
@@ -271,7 +271,7 @@ function inUnitScope(row){
 }
 function grid() {
   const hint=handoverGrid()?(allows('unit-edit')?
-    ({str:'Pilih nomor unit untuk mengelola pemilik, penghuni, dokumen dan STR serta memantau permintaan dan tagihan.',
+    ({str:'Cari nomor unit, pemilik, penghuni atau keluarga. Pilih nomor unit untuk membuka profil.',
       'handover-report':'Pilih nomor unit untuk membuka profil lengkap. Perubahan tersimpan di Unit & STR.',
       checklist:'Simpan checklist bertahap. Untuk unit yang sudah diserahterimakan, gunakan Ubah STR.'}[screen]||screenHints[screen]):
     'Pilih nomor unit untuk melihat rincian serah terima.'):(screenIntro[screen]||screenHints[screen]||'');
@@ -280,7 +280,7 @@ function grid() {
   const label = ['items','unit-rates','utility-rates'].includes(screen)?'MASTER DATA':screen==='hk-contracts'?'HOUSEKEEPING':
     tenancy.some(([id])=>id===screen)?'TENANCY MANAGEMENT':[...ar,...debtor].some(([id])=>id===screen)?'FINANCE':
     screen in operationsScreens?'SERAH TERIMA UNIT':'CUSTOMER SERVICES';
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${directoryTitle()}</h1><p>${hint}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="${unitDirectory()?'Unit, pemilik, penghuni atau keluarga':handoverGrid()?'Unit, tower atau pemilik':'Unit, nama, TR atau WO'}" value="${E(quick)}"></label>${unitScopeControl()}${reportFilter}${focusQueue?'<strong class="queue-label">'+E(queues(user.role)[focusQueue].title)+'</strong>':''}<button type="button" data-screen="${E(screen)}">Hapus filter</button><span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${directoryTitle()}"><table class="data-grid${handoverGrid()?' str-grid':''}${screen==='str'?' str-work':''}"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${directoryTitle()}</h1><p>${hint}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="${unitDirectory()?'Nomor unit atau nama':handoverGrid()?'Unit, tower, pemilik':'Unit, nama, TR, WO'}" value="${E(quick)}"></label>${unitScopeControl()}${reportFilter}${focusQueue?'<strong class="queue-label">'+E(queues(user.role)[focusQueue].title)+'</strong>':''}<button type="button" data-screen="${E(screen)}">Hapus filter</button><span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${directoryTitle()}"><table class="data-grid${handoverGrid()?' str-grid':''}${screen==='str'?' str-work':''}"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
 }
 const pagerControls=()=>`<div class="pager"><label>Baris <select id="size" aria-label="Ukuran halaman">${[10,25,50,100,150,250].map(n=>`<option${n===size?' selected':''}>${n}</option>`).join('')}</select></label><button type="button" data-action="first" aria-label="Halaman pertama">«</button><button type="button" data-action="prev" aria-label="Halaman sebelumnya">‹</button><span id="page-info"></span><button type="button" data-action="next" aria-label="Halaman berikutnya">›</button><button type="button" data-action="last" aria-label="Halaman terakhir">»</button></div>`;
 function filtered(){
@@ -373,7 +373,7 @@ function render() {
     app.innerHTML='<main class="workspace"><section class="login-panel"><h1>Data belum dapat dibuka</h1><p role="alert">'+E(loadError)+'</p><p>Tidak ada data yang diganti. Periksa koneksi atau izin penyimpanan lalu coba lagi.</p>'+
       btn('retry-storage','Muat ulang','','primary')+(room?btn('open-device','Buka data perangkat'):'')+'</section></main>';return;
   }
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.12.0</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja.</p>${practiceMode?'':startBuildingOptions()}<div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.12.1</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja.</p>${practiceMode?'':startBuildingOptions()}<div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
   if(['cs','fin','master'].includes(user.role))syncCollections(db);
   const alert=message?'<p class="inline-alert" id="message" role="status" data-error="'+isError+'">'+E(message)+'</p>':'';
   if(['bons','readings'].includes(screen)&&canOpen(user.role,screen)){
@@ -650,7 +650,7 @@ function storageInfo(){
 }
 function roomDialog(){
   if(room){
-    modal('Ruang Demo Bersama',storageInfo()+input('share','Kode ruang',room,{attrs:'readonly'} )+
+    modal('Ruang Demo Bersama',storageInfo()+field('share','Kode ruang','<textarea readonly rows="3" name="share" class="room-key">'+E(room)+'</textarea>',false,true)+
       '<p class="wide muted">Bagikan kode hanya kepada peserta demo. Perubahan ruang terlihat di perangkat lain yang menggunakan kode ini.</p>'+
       '<button type="button" class="button wide" data-leave-room>Keluar dari ruang</button>',null);
     dialog.querySelector('[data-leave-room]').addEventListener('click',async()=>{
@@ -661,7 +661,7 @@ function roomDialog(){
     });
     return;
   }
-  modal('Sinkronisasi Demo',storageInfo()+input('code','Kode ruang (kosong untuk membuat ruang baru)','',{attrs:'autocomplete="off" spellcheck="false"'})+
+  modal('Sinkronisasi Demo',storageInfo()+field('code','Kode ruang (kosong untuk membuat ruang baru)','<textarea rows="3" name="code" class="room-key" autocomplete="off" spellcheck="false"></textarea>',false,true)+
     '<p class="wide muted">Gunakan data fiktif saja. Kosongkan kode untuk menyalin data perangkat dan lampirannya ke ruang bersama baru. Masukkan kode ruang untuk membuka data yang sudah tersimpan di server. Simpan kode agar ruang dapat dibuka dari perangkat lain.</p>',
     async v=>{
       const code=v.code.trim().toLowerCase()||roomCode();
@@ -998,10 +998,11 @@ function openProfile(lot,rowId=lot){
   if(handoverGrid()||peopleDirectory()){
     const grid=document.querySelector('.grid-scroll');
     unitReturn={screen,filters,quick,selected:rowId,page,focusQueue,unitScope,tower,strFrom,strTo,period,
-      left:grid?.scrollLeft||0,top:grid?.scrollTop||0};
+      left:grid?.scrollLeft||0,top:grid?.scrollTop||0,scroll:globalThis.scrollY||0};
   }else if(screen!=='unit')unitReturn=null;
   profileLot=lot;
   go('unit');
+  if(typeof window!=='undefined')window.scrollTo(0,0);
 }
 function backToUnits(){
   const saved=unitReturn;
@@ -1011,6 +1012,7 @@ function backToUnits(){
   message='';render();
   const grid=document.querySelector('.grid-scroll');
   if(grid){grid.scrollLeft=saved.left;grid.scrollTop=saved.top;}
+  if(typeof window!=='undefined')window.scrollTo(0,saved.scroll);
 }
 function searchProfile(){
   const field=document.getElementById('unit-find');
@@ -1110,16 +1112,18 @@ function previewInvoice(i){
     toggle.type='button'; toggle.className='button wide';
     let full=false;
     const fit=()=>{
+      const reading=matchMedia('(max-width:760px)').matches;
+      paper.classList.toggle('original-size',full);
       const css=getComputedStyle(paper);
       const available=paper.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
       if(!available)return;
       const ratio=Math.min(1,(available-2)/page.offsetWidth);
       paper.style.setProperty('--fit-bill',full?1:ratio);
-      toggle.hidden=ratio>=1;
-      toggle.textContent=full?'Sesuaikan lebar':'Perbesar invoice';
+      toggle.hidden=!reading&&ratio>=1;
+      toggle.textContent=reading?(full?'Tampilan baca':'Lihat format cetak'):(full?'Sesuaikan lebar':'Perbesar invoice');
     };
     toggle.onclick=()=>{full=!full;fit();};
-    paper.after(toggle);
+    paper.before(toggle);
     const observer=new ResizeObserver(fit);
     observer.observe(paper);
     dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
@@ -1219,7 +1223,28 @@ const handleOperation = operationHandler({modal,input,dateField,select,options,t
  model:operations,currency:d.money,download,printInvoice,showPrint,
  openInvoice:i=>{dialog.close();period=i.period;go('debtor');quick=i.id;selected=i.id;render();},replaceState:v=>{db=v;}});
 
+// A single expanded menu works for touch, keyboard and mouse. Measure after
+// wrapping the navigation so the rightmost dropdown stays inside the viewport.
+function closeMenus(){
+  app.querySelectorAll('.menu-group > .menu-trigger[aria-expanded="true"]').forEach(b=>b.setAttribute('aria-expanded','false'));
+}
+function fitMenu(trigger){
+  const list=trigger.nextElementSibling;
+  list.classList.remove('align-end');
+  if(list.getBoundingClientRect().right>document.documentElement.clientWidth-4)list.classList.add('align-end');
+}
+app.addEventListener('focusout',e=>{
+  const group=e.target.closest('.menu-group');
+  if(group&&e.relatedTarget&&!group.contains(e.relatedTarget))closeMenus();
+});
 app.addEventListener('click', async e=>{
+  const trigger=e.target.closest('.menu-group > .menu-trigger');
+  const expand=trigger?.getAttribute('aria-expanded')==='false';
+  closeMenus();
+  if(trigger){
+    if(expand){trigger.setAttribute('aria-expanded','true');fitMenu(trigger);}
+    return;
+  }
   if(loadError){
     const id=e.target.closest('[data-action]')?.dataset.action;
     if(id==='open-device')rememberRoom('');
@@ -1303,15 +1328,11 @@ app.addEventListener('click', async e=>{
   }
   const action=e.target.closest('[data-action]')?.dataset.action;
   const row=e.target.closest('tr[data-id]');
-  const trigger=e.target.closest('.menu-group > .menu-trigger');
-  if(trigger) {
-    const next=trigger.getAttribute('aria-expanded')!=='true';
-    app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
-    trigger.setAttribute('aria-expanded',String(next));
+  if(nav){
+    go(nav.dataset.screen,nav.dataset.statusFilter,nav.dataset.queue);
+    if(typeof window!=='undefined')window.scrollTo(0,0);
     return;
   }
-  app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
-  if(nav){go(nav.dataset.screen,nav.dataset.statusFilter,nav.dataset.queue);return;}
   if(row){selectRow(row);return;}
   if(!action)return;
   if(persisting){inform('Sedang menyimpan ruang. Coba lagi sesaat.',true);return;}
@@ -1456,7 +1477,12 @@ app.addEventListener('keydown',e=>{
   }
   if(e.key==='Enter'&&e.target.id==='unit-find'){e.preventDefault();return searchProfile();}
   if(e.target.matches('[data-id]')&&['Enter',' '].includes(e.key)){e.preventDefault();selectRow(e.target);}
-  if(e.key==='Escape')app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
+  if(e.key==='Escape'){
+    const active=app.querySelector('.menu-group > .menu-trigger[aria-expanded="true"]');
+    if(active){closeMenus();active.focus();return;}
+    const toggle=app.querySelector('.menu-toggle[aria-expanded="true"]');
+    if(toggle){toggle.setAttribute('aria-expanded','false');toggle.focus();}
+  }
 });
 app.addEventListener('input',e=>{
   if(e.target.id==='unit-find'&&canOpen(user?.role,'unit')){
@@ -1495,6 +1521,7 @@ app.addEventListener('change',e=>{
   if(e.target.id==='month-filter'&&screen==='monthly'){
     monthView.filter=e.target.value;return refreshList(db,period,E,monthView);
   }
+  if(e.target.id==='fin-page'&&financePages.some(([id])=>id===e.target.value))return go(e.target.value);
   if(e.target.id==='fin-period')return changePeriod(e.target.value);
   if(e.target.id==='collect-filter')return dispatchFinance({collect:'search'});
   if(practiceMode&&e.target.hasAttribute('data-practice-check')){
@@ -1601,7 +1628,40 @@ app.addEventListener('input', e=>{
 });
 render();
 if(typeof window!=='undefined'){
-  window.addEventListener('resize',syncScrollHint);
+  // Keep native pickers and keyboard behavior. Mirror only the selected
+  // values too long for one line, including dynamically loaded invoice names.
+  const measure=document.createElement('canvas').getContext('2d');
+  function fitChoices(){
+    if(!dialog.open||!measure)return;
+    for(const el of dialog.querySelectorAll('.field > select:not([multiple])')){
+      const value=el.selectedOptions[0]?.label||'';
+      const style=getComputedStyle(el);
+      measure.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+      const width=measure.measureText(value).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+24;
+      let copy=el.nextElementSibling?.classList.contains('choice-value')?el.nextElementSibling:null;
+      if(!el.clientWidth||width<=el.clientWidth){
+        copy?.remove();
+        continue;
+      }
+      if(!copy){
+        copy=document.createElement('span');
+        copy.className='choice-value';
+        copy.setAttribute('aria-hidden','true');
+        el.after(copy);
+      }
+      if(copy.textContent!==value)copy.textContent=value;
+    }
+  }
+  dialog.addEventListener('change',fitChoices);
+  dialog.addEventListener('input',e=>{if(e.target.matches('select'))fitChoices();});
+  new MutationObserver(fitChoices).observe(dialog,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','open','selected']});
+  window.addEventListener('resize',()=>{
+    fitChoices();
+    syncScrollHint();
+    const active=app.querySelector('.menu-group > .menu-trigger[aria-expanded="true"]');
+    if(active)fitMenu(active);
+  });
+  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.menu-group'))closeMenus();});
   window.addEventListener('focus',()=>{void refreshRoom();});
   subscribeLocal(next=>{pendingDevice=Math.max(pendingDevice,next);void refreshRoom();});
   dialog.addEventListener('close',()=>{void refreshRoom();});

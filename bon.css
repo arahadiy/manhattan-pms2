@@ -9,7 +9,7 @@
 .bon-list,.bon-home,#dialog:has(#bon-lines) {font-size:1.145rem}
 .bon-list .panel-title {flex-wrap:wrap;padding:.85rem 1rem}
 :is(.bon-home,.bon-list,#dialog:has(#bon-lines)) :is(button,input,select) {font-size:1.07rem;min-height:40px}
-.bon-filters {display:grid;align-items:end;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) auto;gap:.7rem}
+.bon-filters {display:grid;align-items:end;grid-template-columns:minmax(0,2fr) repeat(2,minmax(13rem,1fr)) auto;gap:.7rem}
 .bon-filters label {display:grid;gap:.3rem;color:var(--deep);font-size:1rem;font-weight:650;min-width:0}
 .bon-filters :is(input,select) {font-weight:400}
 .bon-count {background:#f7faf7;border-block:1px solid var(--line)}
@@ -41,7 +41,7 @@
 .bon-entry .bon-rate {grid-column:1}
 .bon-entry .bon-price {grid-column:2/-1}
 .bon-sum strong {margin-left:.35rem}
-@media(max-width:720px){
+@media screen and (max-width:820px){
   .bon-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
   .bon-filters label:first-child,.bon-filters button {grid-column:1/-1}
   .bon-ticket summary {grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:.5rem}
@@ -50,13 +50,26 @@
   .bon-detail {padding-left:2.2rem}
   .bon-item {gap:.25rem}
 }
-@media(max-width:500px){
+@media screen and (max-width:590px){
+  .bon-entry .bon-rate,.bon-entry .bon-price {grid-column:1/-1}
+  .bon-entry .bon-price {text-align:left}
+  .bon-sum strong {margin-left:0}
   .bon-entry {grid-template-columns:minmax(0,1fr) auto}
   .bon-entry label:first-child {grid-column:1/-1}
-  .bon-entry .bon-price {align-self:center}
   .bon-sum button {width:100%}
-  .bon-sum div {display:flex;justify-content:space-between;width:100%}
-  #dialog:has(#bon-lines) input,#dialog:has(#bon-lines) select {font-size:16px}
+  .bon-sum div {display:flex;justify-content:space-between;width:100%;gap:.3rem;flex-wrap:wrap}
+}
+@media screen and (max-width:820px){
+  :is(.bon-list,.bon-home,#dialog:has(#bon-lines)) :is(button,input,select) {font-size:max(16px,1rem);min-height:44px;max-width:100%}
+}
+@media screen and (max-width:460px){
+  .bon-filters {grid-template-columns:minmax(0,1fr)}
+  .bon-ticket summary {grid-template-columns:auto minmax(0,1fr) auto}
+  .bon-ticket summary::before {grid-row:1/4}
+  .bon-ticket summary>span:first-child {grid-column:2/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem}
+  .bon-ticket summary>span:nth-child(2) {grid-column:2/-1;text-align:left}
+  .bon-ticket .bon-price {max-width:10rem}
+  .bon-detail {padding-left:1rem}
 }
 
 /* The two departments use the same three-up practice layout. */
@@ -76,10 +89,9 @@
 .input-tasks .wrong strong:last-child {color:#8a4009}
 .bon-slip.example,.reading-slip.example {gap:.15rem;padding:.6rem .85rem}
 @media(max-width:680px){
-  .input-tasks {grid-template-columns:1fr;gap:.5rem}
-  .input-tasks :is(.bon-slip,.reading-slip) {position:relative;gap:.08rem;padding:.65rem}
-  .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) strong:last-child {position:absolute;right:.65rem;top:.45rem}
-  .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) span:first-child {padding-right:7.8rem}
+  .input-tasks {grid-template-columns:minmax(0,1fr);gap:.5rem}
+  .input-tasks :is(.bon-slip,.reading-slip) {gap:.1rem;padding:.65rem}
+  .input-tasks strong:last-child {justify-self:end}
 }
 
 /* Reconcile the physical book separately from the searchable ticket history. */
@@ -104,7 +116,7 @@
  .bon-book {padding:.75rem;gap:.5rem}
  .bon-book .bon-actions {width:100%;margin:0}
  .bon-book button {flex:auto}
- .bon-book-head input {flex:1}
+ .bon-book-head input {flex:1 1 13rem;min-width:min(100%,13rem)}
  .bon-book-head .bon-actions button {flex:1 0 auto}
  .bon-gap:not(:last-child) {border-bottom:1px solid #e0cfb0;padding-bottom:.6rem}
 }

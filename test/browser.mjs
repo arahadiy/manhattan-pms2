@@ -37,7 +37,7 @@ try {
   const saved=async()=>{await modal.waitFor({state:'hidden'});};
   const go =async (name,id)=>{
     const target=page.locator('.dropdown [data-screen="'+id+'"]:visible');
-    await page.getByRole('button',{name,exact:false}).first().hover();
+    await page.getByRole('button',{name,exact:false}).first().click();
     await target.click();
   };
   const selected=async (needle,filterLabel)=>{
@@ -207,7 +207,13 @@ try {
   await page.reload();
   await page.locator('.menu-toggle').click();
   await page.getByRole('button',{name:'Customer Services',exact:false}).first().click();
+  const trigger=page.locator('.menu-group > .menu-trigger[aria-expanded="true"]');
+  assert.equal(await trigger.count(),1);
+  await trigger.press('Escape');
+  assert.equal(await trigger.count(),0);
+  await page.getByRole('button',{name:'Customer Services',exact:false}).first().click();
   await page.locator('.dropdown [data-screen="done"]').click();
+  assert.equal(await page.locator('.menu-toggle').getAttribute('aria-expanded'),'false');
   await checkVisible(page.getByRole('heading',{name:'Tenant Request Selesai'}));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await selected(tr,'Filter No. Complain');

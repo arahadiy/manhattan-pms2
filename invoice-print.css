@@ -123,3 +123,53 @@
   .preview-paper { min-width:0; }
   .preview-paper .mc-paper { zoom:var(--fit-bill,1); }
 }
+
+/* Read the same invoice at text size on a phone. The original Letter layout
+   stays available in the preview and is always used for PDF and print. */
+@media screen and (max-width:760px) {
+  .preview-paper:not(.original-size) {padding:0;background:white}
+  .preview-paper:not(.original-size) .mc-paper {
+    zoom:1;width:auto;max-width:100%;padding:0;margin:0;
+    font: max(16px,1rem)/1.45 system-ui,sans-serif;color:var(--ink);
+  }
+  .preview-paper:not(.original-size) .mc-paper + .mc-paper {
+    margin-top:1.5rem;padding-top:1rem;border-top:2px solid var(--line)
+  }
+  .preview-paper:not(.original-size) .mc-top {
+    display:flex;flex-direction:column;align-items:center;height:auto;gap:.35rem;text-align:center;margin-bottom:.8rem
+  }
+  .preview-paper:not(.original-size) .mc-top>* {position:static;font:inherit;width:auto}
+  .preview-paper:not(.original-size) .mc-logo {max-width:70%;height:4.5rem}
+  .preview-paper:not(.original-size) :is(.mc-location,.mc-flag) {font-size:1rem}
+  .preview-paper:not(.original-size) :is(.mc-flag,.mc-name) {font-weight:700}
+  .preview-paper:not(.original-size) .mc-meta {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
+    padding:.8rem;gap:.65rem;font:inherit;font-size:1rem
+  }
+  .preview-paper:not(.original-size) .mc-meta>div {font:inherit;text-align:left}
+  .preview-paper:not(.original-size) .mc-meta strong {font:inherit;font-size:1.1em;font-weight:700}
+  .preview-paper:not(.original-size) .mc-unit {flex-wrap:wrap;gap:.35rem}
+  .preview-paper:not(.original-size) :is(.mc-cap,.mc-total) {
+    display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;
+    font:inherit;font-weight:700;padding:.55rem;border:none
+  }
+  .preview-paper:not(.original-size) :is(.mc-cap,.mc-total)>* {border:none;padding:0}
+  .preview-paper:not(.original-size) .mc-body {min-height:0;border:none}
+  .preview-paper:not(.original-size) .mc-body::after {content:none}
+  .preview-paper:not(.original-size) .mc-row {
+    display:grid;grid-template-columns:minmax(0,1fr);padding:.7rem 0;font:inherit;
+    gap:.35rem;border-bottom:1px solid var(--line)
+  }
+  .preview-paper:not(.original-size) .mc-label {grid-template-columns:1.7em minmax(0,1fr);white-space:pre-line;padding:0}
+  .preview-paper:not(.original-size) .mc-val {justify-content:end;gap:.35rem;font:inherit;font-weight:700;padding:0}
+  .preview-paper:not(.original-size) .mc-val:empty {display:none}
+  .preview-paper:not(.original-size) .mc-divider {height:.75rem}
+  .preview-paper:not(.original-size) :is(.mc-bon,.mc-prior,.mc-foot) {font:inherit;font-size:1rem}
+  .preview-paper:not(.original-size) .mc-sign {display:block;min-height:0;padding:.85rem 0}
+  .preview-paper:not(.original-size) .mc-sign>* {font:inherit;text-align:left}
+  .preview-paper:not(.original-size) .mc-bank {font-weight:600;padding:.65rem 0}
+  .preview-paper:not(.original-size) .mc-finance {border:none}
+  .preview-paper:not(.original-size) .mc-foot {padding:.65rem 0 0;border-color:var(--line)}
+  .preview-paper:not(.original-size) .mc-foot b {font:inherit;font-weight:700}
+  .preview-paper:not(.original-size) .mc-foot div {margin-top:.35rem}
+}

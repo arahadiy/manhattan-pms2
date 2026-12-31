@@ -58,13 +58,17 @@ test('loopback entry point serves app assets and initializes both role menus', a
     await click('[data-unit-back]',{unitBack:''});
     assert.match(app.innerHTML,/id="smart-search"/);
     assert.match(app.innerHTML,/Tenancy Management/);
-    assert.match(app.innerHTML,/Penyewa Expired/);
+    assert.match(app.innerHTML,/Sewa berakhir/);
     choose('logout');
     assert.match(app.innerHTML,/Masuk ke demo/);
     choose('login-fin');
     assert.match(app.innerHTML,/Cocokkan transfer/);
     assert.match(app.innerHTML,/Tutup buku/);
     assert.match(app.innerHTML,/Tagihan bulanan/);
+    await click('[data-screen]',{screen:'finance'});
+    assert.match(app.innerHTML,/id="fin-page"/);
+    events.change({target:{id:'fin-page',value:'monthly'}});
+    assert.match(app.innerHTML,/<option value="monthly" selected>/);
     await click('[data-screen]',{screen:'str'});
     assert.doesNotMatch(app.innerHTML,/Impor unit|data-unit-person|Template unit/);
     for(const css of ['readiness','invoice-print','bon','meter-entry'])assert.equal((await fetch(base+'/'+css+'.css')).status,200);
@@ -72,7 +76,7 @@ test('loopback entry point serves app assets and initializes both role menus', a
     choose('login-eng');
     assert.match(app.innerHTML,/Tagihan Utilitas/);
     assert.doesNotMatch(app.innerHTML,/Debtor Account|Daftar Invoice|Persetujuan GM|Generate Invoices|Saldo Penghuni/);
-    assert.match(app.innerHTML,/v2\.12\.0/);
+    assert.match(app.innerHTML,/v2\.12\.1/);
     assert.doesNotMatch(app.innerHTML,/Tenancy Management/);
   } finally {
     delete globalThis.localStorage;

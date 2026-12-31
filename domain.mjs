@@ -336,7 +336,7 @@ export function addLine(db,id,{code,qty,note,billable}) {
   const order = activeWO(db,id);
   requireThat(order.type==='EX'||!billable,'WO internal tidak dapat ditagihkan ke penghuni. Buat WO dari laporan penghuni.');
   const item = db.items.find(x=>x.code===code && x.active!==false && !isPackage(x));
-  requireThat(item,'Pilih barang atau jasa aktif dari Item Master File.');
+  requireThat(item,'Pilih barang atau jasa aktif dari Katalog Barang & Jasa.');
   requireThat(!isBonItem(item)&&!isParking(item),'Gunakan Bon layanan untuk HK atau TR, dan Layanan Tambahan untuk parkir.');
   const price = itemRate(item,findUnit(db,order.lot));
   requireThat(Number.isSafeInteger(price),'Tarif untuk tipe unit ini belum tersedia.');

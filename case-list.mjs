@@ -115,7 +115,7 @@ export function caseHome(db,role,E) {
 export function caseList(db,role,E,state={}) {
   return '<section class="panel case-list"><div class="case-heading"><div><h1>Permintaan penghuni</h1><p>'+
     E(guide[role])+'</p></div>'+newButton(role)+'</div>'+
-    '<label class="case-search">Cari permintaan<input id="case-search" type="search" autocomplete="off" placeholder="Unit, nama, masalah, atau nomor tagihan" value="'+E(state.query)+'"></label>'+
+    '<label class="case-search">Cari permintaan<input id="case-search" type="search" autocomplete="off" placeholder="Unit, nama, masalah, invoice" value="'+E(state.query)+'"></label>'+
     '<div id="case-results">'+caseResults(db,role,E,state)+'</div></section>';
 }
 

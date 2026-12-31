@@ -1,4 +1,6 @@
-# Manhattan PMS v2.12.0
+# Manhattan PMS v2.12.1
+
+Di ponsel, ketuk **Menu** untuk membuka daftar halaman. Pilih **Menu Finance** untuk berpindah halaman keuangan. Geser tabel lebar ke samping untuk melihat kolom lainnya. Invoice otomatis dibuka dalam tampilan baca. Pilih **Lihat format cetak** untuk memeriksa tata letak sebelum mencetak.
 
 ## Satu halaman untuk unit dan serah terima
 
@@ -6,7 +8,7 @@
 2. Pilih **Ubah unit** untuk mengisi pemilik, NOP, kesiapan, PPJB, AJB dan sertifikat. Hanya Master yang bisa mengubah luas. Pilih **Koreksi nama** untuk mempertahankan profil atau **Pergantian pemilik** untuk mengarsipkannya. Cantumkan alasan.
 3. Di **Nama terdaftar saat ini**, lengkapi profil pemilik, tambahkan penyewa, penghuni atau keluarga dan catat kepindahan. Nomor unit mengikuti halaman yang sedang dibuka.
 4. Pilih **Proses STR** atau **Ubah STR**. Untuk perubahan STR, tulis alasan koreksi. Tanggal dan pembayaran yang terikat transaksi Finance tetap dilindungi. Buka **Data unit, tarif dan riwayat STR** untuk checklist bertahap, undangan, riwayat dan cetak.
-5. Gunakan **Catat permintaan** untuk laporan baru. Pantau keluhan, WO, sisa tagihan, pengiriman invoice dan tindak lanjut Finance di halaman yang sama. Pilih **Kembali ke daftar** untuk kembali ke pencarian sebelumnya.
+5. Gunakan **Catat permintaan** untuk laporan baru. Pantau keluhan, WO, sisa tagihan, pengiriman invoice dan tindak lanjut Finance di halaman yang sama. Pilih **← Daftar unit** untuk kembali ke pencarian sebelumnya.
 
 Daftar utama mencakup 308 unit Queen dan Prince. Empat unit contoh lama tersedia di **Daftar → Contoh lama**. **Unduh CSV** menyertakan data unit dan STR sesuai filter. Untuk pembaruan massal, gunakan **Template unit** dan **Impor unit**. Finance dan Engineering tetap mengikuti hak akses masing-masing.
 
@@ -124,7 +126,7 @@ Buka **http://127.0.0.1:4173/** dan pilih **Customer Service (TR)**, **Engineeri
 
 1. Sebagai CS, buka **Customer Services → Tenant Request Belum Selesai**, lalu **Input**. Isi tanggal laporan, unit demo seperti A-0101, nama pelapor fiktif, status pelapor, kategori, dan kanal laporan.
 2. Pilih baris laporan baru. Verifikasi, teruskan melalui **WO TO ENG** atau **WO TO CS**, lalu pilih **BUAT WO**.
-3. Di **Work Order**, pilih WO eksternal tersebut. Coba edit, tambah petugas, balas laporan, serta tambahkan item atau jasa dari **Item Master File**. Untuk pekerjaan internal, buat WO dari **Work Order**.
+3. Di **Work Order**, pilih WO eksternal tersebut. Coba edit, tambah petugas, balas laporan, serta tambahkan item atau jasa dari **Katalog Barang & Jasa**. Untuk pekerjaan internal, buat WO dari **Work Order**.
 4. Cetak WO lewat **Cetak WO**. Masukkan waktu kerja dan tindakan melalui **Tutup WO**, lalu centang tanda tangan. WO penghuni memerlukan foto demo sebelum dan sesudah. **Cetak Penutupan** menampilkan hasil dan foto.
 5. Kembali ke CS. Di **Tenant Request Belum Selesai**, pilih **Konfirmasi Penghuni**. Catat nama, kanal dan hasil. Jika keluhan belum selesai, buka ulang WO yang sama. Jika tidak ada jawaban, biarkan menunggu. Biaya WO baru tersedia setelah konfirmasi selesai. Periksa **Tenant Request Selesai**, **Work Order Close** (filter tahun), dan **Work Order Report** (filter rentang tanggal WO). Kembali ke **Home** untuk memeriksa penghitung status.
 6. Untuk mencoba di layar ponsel tanpa memublikasikan demo, gunakan tampilan perangkat seluler di alat pengembang browser. Geser tabel secara horizontal untuk kolom di luar layar.

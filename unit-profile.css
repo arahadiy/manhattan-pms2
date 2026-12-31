@@ -43,3 +43,16 @@
  .unit-block,.unit-intro,.unit-picker {padding:.8rem}
  .unit-dues strong {font-size:1.1rem}
 }
+@media screen and (max-width:760px) {
+ .unit-intro > *, .unit-dues > *, .unit-follow {min-width:0;max-width:100%}
+ .unit-find-row {display:grid;grid-template-columns:minmax(min-content,1fr) auto}
+ .unit-find-row label {overflow-wrap:normal;margin-right:0}
+ .unit-find-row [data-unit-back] {grid-area:1/2}
+ .unit-find-row input,.unit-find-row button:not([data-unit-back]) {grid-column:1/-1}
+ .unit-find-row button, .unit-profile button, .unit-find-row input {min-height:44px}
+ .unit-intro .unit-follow,.unit-line .unit-follow {width:100%}
+ .unit-follow button {flex:auto;text-align:center}
+ .unit-jump {flex-wrap:wrap;gap:.25rem 1rem}
+ .unit-dues {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+ .unit-block h2 {margin-bottom:.6rem}
+}
