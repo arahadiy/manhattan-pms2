@@ -88,7 +88,7 @@ test('room state is isolated and stale concurrent writes fail',async t=>{
  for(let i=0;i<40;i++){try{if((await fetch(base)).ok)break;}catch{}await setTimeout(50);}
  const state=reset();
  async function call(code,method='GET',data){
-  const r=await fetch(room,{method,headers:{Authorization:'Bearer '+code,'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
+  const r=await fetch(room,{method,headers:{Authorization:'Bearer '+code,'X-PMS-Workflow':'3','Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
   return [r.status,await r.json()];
  }
  assert.equal((await call('invalid'))[0],401);

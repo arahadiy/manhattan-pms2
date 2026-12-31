@@ -1,3 +1,4 @@
+import {setupReadOnly} from '../access-views.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPractice,practiceGuide} from '../practice.mjs';
@@ -8,6 +9,7 @@ import * as o from '../operations.mjs';
 import * as d from '../domain.mjs';
 
 setupHandover(operationsScreens);
+setupReadOnly(operationsScreens,[]);
 test('Dashboard links resolve to accessible queues and reflect cash and due dates',()=>{
  const db=createPractice(50), period=db.practice.period;
  for(const role of ['master','fin','cs','eng']){

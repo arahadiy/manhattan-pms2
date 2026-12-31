@@ -16,8 +16,10 @@ const screenRoles=table([
   [tenancy,['referrals','lot-type','lot-master','active','inactive','owners','renters']],
   [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
   [['eng'],['handover-list']],
-  [['eng','fin','master'],['meters','ipl','we']],
-  [['eng','fin','master'],['accounts','debtor']],
+  [['eng','fin','master'],['meters']],
+  [finance,['accounts','debtor','ipl','we','approvals']],
+  [tenancy,['enquiries']],
+  [['eng','master'],['utilities']],
   [finance,['drafts','payments','credit-notes','charges','credits']],
   [housekeeping,['hk-contracts']],
   [master,['unit-rates','utility-rates']],
@@ -28,18 +30,21 @@ const actionRoles=table([
   [[...everyone,'hk'],['export','export-grid']],
   [everyone,['request-view','wo-view','print','print-completion']],
   [tenancy,['resolve-referral','refer-old','add-handover','edit-handover','edit-invite','request-add','verify','to-eng','to-cs','create-wo']],
-  [workOrders,['wo-add',...orderActions]],
+  [workOrders,['wo-add',...orderActions.filter(a=>a!=='department')]],
+  [master,['department','approval-approve','approval-reject']],
+  [tenancy,['review-wo','enquiry-detail']],
+  [['eng','master'],['utility-detail']],
   [tenancy,['unit-edit','owner-add','person-add','renter-add','person-edit','person-end','member-add','person-details',
     'owner-handover','add-invite','check-handover','finish-handover']],
   [master,['item-add','item-edit','type-add','type-edit','type-archive','rate-save','rates-all','utility-save','utility-archive']],
   [meters,['meter-add','meter-edit','meter-confirm']],
   [['eng','fin','master'],['meter-photos']],
-  [['eng','fin','master'],['view-month']],
+  [finance,['view-month']],
   [['cs','master','fin','eng'],['handover-view']],
   [['cs','fin','master'],['handover-history','print-handover','print-invite','print-handover-report']],
-  [['eng','fin','master'],['view-statement','view-invoice']],
-  [finance,['open-draft','print-statement','account-va','undo-month','post-month','verify-str','issue-month','service-add','charge-void','break-save','credit-save','credit-void','print-invoice',
-    'pay-invoice','invoice-void','credit-note','credit-note-void','payment-reverse']],
+  [finance,['view-statement','view-invoice','approval-view']],
+  [finance,['open-draft','print-statement','account-va','undo-month','post-month','issue-month','service-add','print-invoice','pay-invoice']],
+  [['fin'],['charge-void','break-save','credit-save','credit-void','verify-str','invoice-void','credit-note','credit-note-void','payment-reverse']],
   [housekeeping,['contract-add','contract-end','contract-void']],
 ]);
 const importRoles={items:master,meters,'lot-master':tenancy,active:tenancy};
@@ -50,6 +55,10 @@ export const canOpen=(role,screen)=>Boolean(screenRoles[screen]?.includes(role))
 export function denial(role,action,{screen='',order=null}={}) {
   const roles=['import-csv','template-csv'].includes(action)?importRoles[screen]:actionRoles[action];
   if(!roles?.includes(role)) return 'Tindakan ini tidak tersedia untuk departemen Anda.';
+  if(['export-grid','export'].includes(action)&&(!canOpen(role,screen)||['enquiries','utilities','approvals'].includes(screen))) return 'Ekspor tidak tersedia untuk tampilan ini.';
+  if(role==='cs'&&order&&orderActions.includes(action)&&order.dept!=='CS') {
+    return 'WO '+order.id+' ditangani departemen '+order.dept+'. CS hanya mengubah WO CS.';
+  }
   if(role==='eng'&&order&&orderActions.includes(action)&&order.dept!=='Engineering') {
     return 'WO '+order.id+' ditangani departemen '+order.dept+'. Engineering hanya mengubah WO Engineering.';
   }

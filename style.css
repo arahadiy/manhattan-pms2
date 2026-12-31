@@ -422,7 +422,7 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
 .warn { color: #743622; }
 .notice.warn { background: #fff1e6; border-color: #d2a681; }
 
-.status-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+.status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 8px; padding: 10px; }
 .status-card { display: grid; justify-items: start; gap: 6px; padding: 10px 13px; border-color: var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .status-card strong { font-size: 23px; line-height: 1.25; }
 

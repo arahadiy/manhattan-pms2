@@ -136,7 +136,9 @@ export function createPractice(seed,now=new Date()) {
       const person=d.staff.find(s=>s.dept===dept);
       d.assignStaff(db,wo.id,[person.name]);
       d.closeWO(db,wo.id,{startDate:day,startTime:'10:00',closeDate:day,closeTime:'11:30',
-        by:person.name,action:'Pemeriksaan dan perbaikan selesai. Contoh riwayat latihan.',signed:true});
+        by:person.name,action:'Pemeriksaan dan perbaikan selesai. Contoh riwayat latihan.',signed:true,
+        beforePhoto:{name:'Simulasi sebelum pekerjaan'},photo:{name:'Simulasi sesudah pekerjaan'}},dept==='Engineering'?'eng':'cs');
+      d.reviewWO(db,req.id,{decision:'confirm',contact:req.name,via:'Phone',note:'Penghuni mengonfirmasi perbaikan.'},'QA CS','cs');
     }
   }
   db.practice={seed,period:billPeriod,agedPeriod:agedMonth,cases,checked:{}};
@@ -160,6 +162,7 @@ function linkedGuide(db,role) {
   const lot=tr.lot;
   const wo=db.orders.find(w=>w.id===tr.woId&&w.requestId===tr.id&&w.lot===lot);
   const closed=wo?.closing;
+  const confirmed=!!closed&&!wo.awaitingConfirmation&&tr.status===d.statuses[3];
   const routeOk=wo?.dept==='Engineering';
   const orderScreen=closed?'closed':'wo';
   const repair=wo?.lines.find(l=>!l.removed&&!l.waived&&d.isBillable(wo,l)&&l.code==='SIM-WASTAFEL');
@@ -169,15 +172,18 @@ function linkedGuide(db,role) {
   const paid=bill&&db.payments.some(p=>!p.voided&&p.invoice===bill.id);
   const preview=charge&&!bill?o.billingPreview(db,lot,sequence):null;
   const waiting=!wo?'Di Panduan Latihan, pilih Customer Service. Teruskan '+tr.id+' ke Engineering dan buat WO.':
-    !routeOk?'Minta CS memindahkan '+wo.id+' ke Engineering.':
+    !routeOk?'Minta Master memindahkan '+wo.id+' ke Engineering.':
     !closed?'Pilih Engineering. Tambahkan biaya perbaikan dan tutup '+wo.id+'.':
+    !confirmed?'Pilih Customer Service. Hubungi penghuni, lalu pilih Konfirmasi Penghuni untuk '+tr.id+'.':
     !charge?'Tidak ada biaya perbaikan wastafel aktif pada WO ini. Pilih Acak Ulang untuk mengulang simulasi.':'';
   const title=label=>lot+' · '+label;
   if(role==='cs') return [
     ['alur-unit',title('Periksa data unit'),'lot-master',lot,'Pemilik melaporkan kebocoran wastafel lewat WhatsApp. Cocokkan nama dan status STR, lalu kembali ke Panduan Latihan.',!!tr.verifiedDate],
-    ['alur-laporan',title('Buat WO kebocoran'),closed?'done':'open',tr.id,
+    ['alur-laporan',title('Buat WO kebocoran'),confirmed?'done':'open',tr.id,
       !wo?'Pilih laporan, lalu Verifikasi → WO TO ENG → BUAT WO. Kembali ke Panduan Latihan dan pilih Engineering.':
         !routeOk?waiting:'WO '+wo.id+' terhubung. '+(closed?'Periksa bukti penutupan.':'Lanjutkan sebagai Engineering melalui Panduan Latihan.'),routeOk],
+    ['alur-konfirmasi',title('Konfirmasi hasil dengan penghuni'),confirmed?'done':'open',tr.id,
+      confirmed?'Laporan selesai. Lanjutkan sebagai Finance.':closed?'Pilih Konfirmasi Penghuni. Catat tanggapan, lalu tutup laporan atau buka ulang WO yang sama. Jika selesai, lanjutkan sebagai Finance.':'Tunggu Engineering menyelesaikan pekerjaan.',confirmed,sequence,!closed],
   ];
   if(role==='eng') return [
     ['alur-petugas',title('Tugaskan teknisi'),orderScreen,wo?.id||tr.id,
@@ -185,9 +191,9 @@ function linkedGuide(db,role) {
     ['alur-biaya',title('Catat biaya perbaikan'),orderScreen,wo?.id||tr.id,
       !routeOk||closed&&!repair?waiting:repair?'Biaya '+d.money(repair.total)+' tercatat pada '+wo.id+'.':'Pada Item & Service, tambahkan Perbaikan wastafel (latihan) satu kali seharga '+d.money(45000)+'. Centang Tagihkan ke pemilik.',repair,sequence,!routeOk],
     ['alur-tutup',title('Tutup WO dengan bukti'),orderScreen,wo?.id||tr.id,
-      !routeOk?waiting:closed&&charge?'Biaya masuk ke layanan tambahan. Pilih Finance di Panduan Latihan.':
-      'Pastikan petugas dan biaya sudah tercatat. Isi tindakan, gunakan bukti simulasi atau unggah dua foto uji, tanda tangani, lalu lanjutkan sebagai Finance.',
-      closed?.signedAt&&charge,sequence,!routeOk||!wo.staff.length||!repair],
+      !routeOk||closed&&!confirmed?waiting:closed&&charge?'Biaya masuk ke layanan tambahan. Pilih Finance di Panduan Latihan.':
+      'Pastikan petugas dan biaya sudah tercatat. Isi tindakan, gunakan bukti simulasi atau unggah dua foto uji, tanda tangani, lalu kembali ke Customer Service untuk konfirmasi penghuni.',
+      closed?.signedAt&&repair,sequence,!routeOk||!wo.staff.length||!repair],
   ];
   const balance=['alur-saldo',title('Cocokkan saldo pemilik'),'accounts',lot,
     bill?'Buka rincian rekening. Cocokkan '+bill.id+' dengan referensi transfer dan sisa piutang unit.':'Tagihan perbaikan belum terbit. Buka Panduan Latihan dan lanjutkan sebagai Finance.',false,sequence,!bill];
@@ -213,6 +219,7 @@ export function practiceGuide(db,role) {
   const match=(lot,sequence)=>db.invoices.filter(i=>!i.voided&&i.lot===lot&&i.period===sequence);
   const steps={
     cs:[
+      ['saldo','Periksa saldo tanpa mengubah tagihan','enquiries',c.overdue?db.invoices.find(i=>i.id===c.overdue)?.lot:'','Pilih nama dan Rincian saldo. Cocokkan sisa dan tanggal jatuh tempo.'],
       ['search','Cari unit dan cek penghuni','lot-master',c.rented,'Cocokkan kode tower, lantai dan tipe. Periksa pemilik dan status STR.'],
       ['route','Verifikasi laporan lain',request?.closedBy?'done':'open',request?.id,'Baca laporan, verifikasi, pilih WO TO ENG atau WO TO CS, lalu pilih BUAT WO.',request?.woId],
       ['family','Catat anggota keluarga','active',c.intake,'Pilih profil pemilik unit dan tambah satu anggota keluarga fiktif. Periksa profilnya.',db.people.some(p=>p.lot===c.intake&&p.members?.length)],
@@ -227,7 +234,7 @@ export function practiceGuide(db,role) {
     ],
     fin:[
       ...(c.prepaid?[['cek-str','Rekonsiliasi STR · prabayar tiga bulan','ipl',c.prepaid,
-        'Bukti latihan SIM-STR-03 mencatat pembayaran IPL '+d.money(c.prepaidAmount)+' untuk tiga bulan. Coba Generate sebelum verifikasi. Kemudian pilih Rekonsiliasi STR dan catat prabayar IPL baru sesuai bukti. Pilih tanpa prabayar SF. Periksa potongan lewat View.',
+        'Bukti latihan SIM-STR-03 mencatat pembayaran IPL '+d.money(c.prepaidAmount)+' untuk tiga bulan. Coba Generate sebelum verifikasi. Ajukan Prabayar IPL/SF sesuai bukti dan minta persetujuan GM. Pilih Rekonsiliasi STR, hubungkan prabayar IPL yang disetujui, pilih tanpa prabayar SF, lalu ajukan ke GM. Periksa potongan lewat View setelah disetujui.',
         !o.strHold(db,c.prepaid)&&db.handover.find(h=>h.lot===c.prepaid)?.reconciliations?.at(-1)?.creditId!=='none']]:[]),
       ['split-ipl','Tagih IPL/SF tanpa menunggu meter','ipl',c.missing,'Pilih 3 bulan, lalu View. Coba Generate dan Undo Generate sebelum Post. Meter dan utilitas tetap terpisah.',match(c.missing,period).some(i=>i.scope==='ipl')],
       ['split-we','Periksa WE secara terpisah','we',c.missing,'Setelah Engineering mencatat meter periode ini, buka View dan cocokkan pemakaian. Generate dan Post hanya untuk WE.',match(c.missing,period).some(i=>i.scope==='we')],
@@ -235,6 +242,7 @@ export function practiceGuide(db,role) {
       ['recipient','Periksa penerima dan potongan','ipl',c.rented,'Bandingkan penerima penyewa di '+c.rented+', IPL break di '+c.promo+', dan kredit IPL di '+c.credit+'.'],
       ['issue','Terbitkan invoice yang siap','ipl',c.ready,'Pilih unit, lakukan Generate, periksa nilai IPL, utilitas, dan layanan, lalu Post.',match(c.ready,period).some(i=>i.kind==='MC')],
       ['payments','Catat pembayaran terverifikasi','debtor',c.payment,'Catat pembayaran fiktif dengan nominal dan referensi transfer. Pastikan saldo piutang berkurang.',paid],
+      ['fin-correction','Ajukan koreksi pembayaran','payments','SIM-TRANSFER-AWAL','Pilih pembayaran simulasi. Klik Batalkan Pembayaran dan masukkan alasan. Beralih ke Master untuk memeriksa Persetujuan GM.',db.approvals?.some(r=>r.action==='payment-reverse')],
       ['age','Periksa tagihan lama','debtor',c.overdue,'Periksa tanggal jatuh tempo, pembayaran sebagian, dan saldo yang perlu ditindaklanjuti.',false,agedPeriod],
     ],
     hk:[
@@ -243,6 +251,7 @@ export function practiceGuide(db,role) {
       ['contract-check','Tinjau perubahan kontrak','hk-contracts',c.hk,'Setelah kontrak tersimpan, coba Akhiri Lebih Awal. Tulis alasan dan periksa tanggal akhirnya.',db.contracts.some(h=>h.lot===c.hk&&h.originalEnd)],
     ],
     master:[
+      ['gm-check','Tinjau pengajuan Finance','approvals','','Periksa nominal dan alasan Finance. Setujui untuk menerapkan atau tolak dengan alasan.',db.approvals?.some(r=>r.status!=='Menunggu')],
       ['rates','Atur tarif efektif per unit','unit-rates',c.rate,'Pilih unit, isi IPL atau SF, lalu tentukan bulan mulai. Bandingkan nilai sebelum dan sesudah periode berlaku.',db.rates.some(r=>r.lot===c.rate)],
       ['catalogue','Uji harga tunggal greasetrap','items','HK-GREASE','Ubah harga katalog. Coba simpan satu harga untuk semua tipe. Buka kembali dan verifikasi nilainya.',db.items.some(i=>i.code==='HK-GREASE'&&i.price!==20000)],
       ['check-close','Tinjau penutupan WO','closed','', 'Pilih WO yang sudah selesai. Periksa jam kerja, tindakan, petugas, tanda tangan dan lampiran, lalu buka Cetak Penutupan.'],

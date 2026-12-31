@@ -32,9 +32,10 @@ function closedOrder(db,{type='EX',lines=[{code:'JS-001',qty:1}],closeDate='15/1
     const r=d.addRequest(db,{lot,date:'10/12/2026',name:'Uji',reporter:'Pemilik',category:'Mekanikal',via:'Phone'});
     d.verifyRequest(db,r.id,{date:'10/12/2026',by:'QA CS'}); d.routeRequest(db,r.id,'Engineering');
     id=d.createWO(db,r.id,{date:'10/12/2026'}).id;
-  } else id=d.addWO(db,{lot,date:'10/12/2026',requestBy:'Uji',via:'Phone',category:'Mekanikal'}).id;
+  } else id=d.addWO(db,{lot,date:'10/12/2026',requestBy:'Uji',via:'Phone',category:'Mekanikal'},'eng').id;
   for(const line of lines) d.addLine(db,id,line);
-  d.closeWO(db,id,{startDate:'14/12/2026',startTime:'08:00',closeDate,closeTime:'10:00',by:eng,action:'Selesai'});
+  d.closeWO(db,id,{startDate:'14/12/2026',startTime:'08:00',closeDate,closeTime:'10:00',by:eng,action:'Selesai',signed:true,beforePhoto:{name:'Awal'},photo:{name:'Akhir'}},'eng');
+  if(type==='EX')d.reviewWO(db,db.orders.find(w=>w.id===id).requestId,{decision:'confirm',via:'Phone',contact:'Penghuni',note:'Selesai'},'QA CS','cs');
   return id;
 }
 
@@ -159,9 +160,9 @@ test('housekeeping packages are billed in the month each cycle starts',t=>{
   assert.equal(ot.total,750000);
   assert.equal(ot.charges[0].source,'Housekeeping');
   assert.equal(preview(db).state,'Terbit');
-  assert.throws(()=>o.voidContract(db,db.contracts[0].id,'Salah unit',fin),/sudah ditagih/);
+  assert.throws(()=>o.voidContract(db,db.contracts[0].id,'Salah unit',master,'master'),/sudah ditagih/);
   o.voidInvoice(db,ot.id,'Salah unit',fin);
-  o.voidContract(db,db.contracts[0].id,'Salah unit',fin);
+  o.voidContract(db,db.contracts[0].id,'Salah unit',master,'master');
   assert.equal(preview(db).services,null);
   o.saveContract(db,{lot,code:'HK-BULAN',start:'2026-12-01',end:'2026-12-31'},'QA CS');
   assert.equal(preview(db).services,550000);
@@ -211,7 +212,7 @@ test('service charges are cancelled with a reason from any source and never dele
   assert.equal(preview(db,'2027-01').services,550000,'only this month of the contract is waived');
   assert.throws(()=>o.voidCharge(db,rows[0].id,period,'Salah catat',fin),/belum dibatalkan/);
   charge(db);
-  charge(db,{code:'JS-001',reference:id});
+  assert.throws(()=>charge(db,{code:'JS-001',reference:id}),/ditagih otomatis/);
   issue(db);
   assert.throws(()=>o.voidCharge(db,db.charges.at(-1).id,period,'Salah catat',fin),/sudah terbit/);
 });

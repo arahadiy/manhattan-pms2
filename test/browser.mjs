@@ -96,6 +96,8 @@ try {
   await row.locator('button[data-action=create-wo]').click();
   await clickSave();await saved();
 
+  await act('logout');
+  await act('login-eng');
   await customer('wo');
   row=await selected(tr,'Filter No. Complain');
   const wo=await row.getAttribute('data-id');
@@ -138,6 +140,17 @@ try {
   await fld('beforePhoto').setInputFiles({name:'sebelum.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
   await fld('photo').setInputFiles({name:'uji.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')});
   await clickSave();await saved();
+  await act('logout');
+  await act('login-cs');
+  await customer('open');
+  row=await selected(tr,'Filter No. Complain');
+  assert.match(await row.innerText(),/Menunggu Konfirmasi/);
+  await page.locator('button[data-action="review-wo"]:visible').first().click();
+  await fld('contact').fill('QA Pelapor E2E');
+  await fld('via').selectOption('Phone');
+  await fld('decision').selectOption('confirm');
+  await fld('note').fill('Penghuni menyatakan masalah sudah selesai.');
+  await clickSave();await saved();
   await customer('done');
   row=await selected(tr,'Filter No. Complain');
   assert.match(await row.innerText(),/QA Customer Service/);
@@ -145,7 +158,7 @@ try {
   await selected(wo,'Filter No. WO');
   await act('wo-view');
   await checkVisible(modal.getByText('Selesai diperiksa.'));
-  await checkVisible(modal.getByRole('link',{name:'uji.png'}));
+  await checkVisible(modal.getByText('uji.png',{exact:true}));
   await modal.locator('.dialog-actions button').click();
 
   await customer('report');
@@ -199,7 +212,7 @@ try {
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await selected(tr,'Filter No. Complain');
   await act('request-view');
-  await checkVisible(modal.getByRole('link',{name:'uji.txt'}));
+  await checkVisible(modal.getByText('uji.txt',{exact:true}));
   assert.deepEqual(errors,[]);
   console.log('Browser E2E passed: item → request → verify → route → EX WO → edit/assign/reply/items/print → close → report/CSV; internal WO, Engineering menu, mobile, reload.');
 } finally {

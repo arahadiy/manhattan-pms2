@@ -6,7 +6,7 @@ export const peopleTypes = ['Pemilik', 'Penyewa', 'Penghuni'];
 export const handoverChecks = ['PPJB', 'BAST', 'Kunci', 'Kartu akses', 'House Rule'];
 const areas = { A:221.21, C1:109.76, C2:115.15, C3:105.05, C4:105.26, D1:76.94, D2:62.38,
   D3:79.97, S1:66.73, S2:66.73, E1:102.09, E2:102.09, P1:230, P2:230 };
-const fields = ['units','people','ownership','handover','meters','invoices','charges','credits','payments','rates','audit','contracts','lotTypes','creditNotes','utilityRates','drafts'];
+const fields = ['units','people','ownership','handover','meters','invoices','charges','credits','payments','rates','audit','contracts','lotTypes','creditNotes','utilityRates','drafts','approvals'];
 const baseTariffs = {electricity:1870,water:7150,ppn:0};
 const today = () => dateKey(dateJakarta());
 export const currentPeriod = () => dateKey(dateJakarta()).slice(0,7);
@@ -378,19 +378,38 @@ export function saveContract(db,input,actor) {
   db.contracts.push(row);
   writeAudit(db,'kontrak kebersihan',row.id,actor);
 }
-export function endContract(db,identifier,input,actor) {
+// A contract end date is inclusive. Compare payable cycles, not simply dates.
+// A GM can remove an earned cycle only while its invoice is still unissued.
+function checkContractChange(db,row,end,role){
+  if(!['master','cs','hk'].includes(role))throw Error('Tidak berwenang mengubah kontrak Housekeeping.');
+  const next={...row,end};
+  const billed=db.invoices.find(i=>!i.voided&&i.charges?.some(c=>c.contract===row.id&&
+    (!end||contractCycles(next,c.period||i.period)!==c.qty)));
+  if(billed)throw Error('Kontrak sudah ditagih di '+billed.id+'. Koordinasikan koreksi invoice dengan Finance terlebih dahulu.');
+  const through=earlier(row.end,today());
+  if(role==='master'||row.start>through||end>=through)return;
+  // Both weekly and monthly plans start at least one cycle in each full
+  // intervening month. Inspect the two partial months at the boundaries.
+  const from=end.slice(0,7),to=through.slice(0,7);
+  const earned={...row,end:through};
+  if(!end||monthIndex(to)-monthIndex(from)>1||
+    [from,to].some(period=>contractCycles(earned,period)>contractCycles(next,period))){
+    throw Error('Hanya GM (Master) yang dapat membatalkan siklus Housekeeping yang sudah dimulai.');
+  }
+}
+export function endContract(db,identifier,input,actor,role) {
   const row=db.contracts.find(x=>x.id===identifier&&!x.endedBy&&!x.voided);
   const end=date(input.end,'Akhir kontrak');
-  const reason=need(input.reason,'Alasan');
   if(!row||end<row.start||end>=row.end) throw Error('Pilih tanggal yang lebih awal dalam masa kontrak.');
-  Object.assign(row,{originalEnd:row.end,end,endedBy:actor,reason});
-  writeAudit(db,'akhiri kontrak',identifier,actor);
+  checkContractChange(db,row,end,role);
+  const mark=voidMark(input.reason,actor);
+  Object.assign(row,{originalEnd:row.end,end,endedBy:mark.actor,endedAt:mark.at,reason:mark.reason});
+  writeAudit(db,'akhiri kontrak',identifier,mark.actor,row.originalEnd+' → '+end+' · '+mark.reason);
 }
-export function voidContract(db,identifier,reason,actor) {
+export function voidContract(db,identifier,reason,actor,role) {
   const row=db.contracts.find(x=>x.id===identifier&&!x.voided);
   if(!row) throw Error('Pilih kontrak yang belum dibatalkan.');
-  const invoice=db.invoices.find(i=>!i.voided&&i.charges?.some(c=>c.contract===identifier));
-  if(invoice) throw Error('Kontrak sudah ditagih di '+invoice.id+'. Batalkan invoice dahulu atau pilih Akhiri Lebih Awal.');
+  checkContractChange(db,row,'',role);
   row.voided=voidMark(reason,actor);
   writeAudit(db,'batal kontrak',identifier,actor,row.voided.reason);
 }
@@ -581,11 +600,10 @@ export function addCharge(db,input,actor) {
   const raw=text(input.qty).replace(',','.');
   const qty=Number(raw), reference=need(input.reference,'Referensi');
   const validQty=(item.quantityUnit==='kg'?/^\d+(?:\.\d{1,2})?$/:/^\d+$/).test(raw)&&qty>0&&qty<=1000;
-  if (!validQty||db.charges.some(x=>!x.voided&&x.lot===u.lot&&x.period===input.period&&x.code===item.code&&x.reference===reference)) throw Error('Jumlah atau referensi layanan tidak valid.');
-  const order=db.orders.find(x=>x.lot===u.lot&&same(x.id,reference));
-  if(order?.lines.some(l=>l.code===item.code&&!l.removed&&!l.waived&&isBillable(order,l))) {
-    throw Error('Item ini sudah tercatat di '+order.id+' dan ditagih otomatis setelah WO ditutup.');
-  }
+  if (!validQty||db.charges.some(x=>!x.voided&&x.lot===u.lot&&x.period===input.period&&x.code===item.code&&same(x.reference,reference))) throw Error('Jumlah atau referensi layanan tidak valid.');
+  // A manual line cannot pre-empt confirmation or revive a waived WO line.
+  const order=db.orders.find(x=>same(x.id,reference));
+  if(order) throw Error('Gunakan referensi layanan terpisah. Biaya '+order.id+' ditagih otomatis setelah WO selesai dan dikonfirmasi.');
   const total=Math.round(qty*rate);
   db.charges.push({id:id(db.charges,'OT'),lot:u.lot,period:input.period,code:item.code,label:item.description,
     quantityUnit:item.quantityUnit||'kali',qty,rate,total,reference,actor});
@@ -609,9 +627,12 @@ export function chargeRows(db,period,lot='') {
   const wanted=x=>!lot||x.lot===lot;
   const billed=new Map();
   for(const i of db.invoices) if(!i.voided&&i.charges?.length) for(const c of i.charges)billed.set(c.id,i.id);
-  const rows=db.charges.filter(c=>c.period===period&&wanted(c)).map(c=>({...c,source:'Manual'}));
+  // Also hold any matching unposted legacy entries while a resident case is unresolved.
+  const onHold=new Set(db.orders.filter(x=>x.type==='EX'&&(!x.closing||x.awaitingConfirmation)).map(x=>normalizeCode(x.id)));
+  const rows=db.charges.filter(c=>c.period===period&&wanted(c)&&(billed.has(c.id)||!onHold.has(normalizeCode(c.reference))))
+    .map(c=>({...c,source:'Manual'}));
   const keyed=new Set(db.charges.filter(c=>!c.voided).map(c=>[c.lot,normalizeCode(c.reference),c.code].join('|')));
-  for(const order of db.orders.filter(x=>x.closing&&wanted(x)&&dateKey(x.closing.closeDate).startsWith(period))) {
+  for(const order of db.orders.filter(x=>x.closing&&!x.awaitingConfirmation&&wanted(x)&&dateKey(x.closing.closeDate).startsWith(period))) {
     for(const line of order.lines) {
       if(line.removed||!isBillable(order,line)||keyed.has([order.lot,normalizeCode(order.id),line.code].join('|'))) continue;
       rows.push({id:order.id+'-'+line.id,lot:order.lot,period,code:line.code,label:line.description,quantityUnit:line.quantityUnit||'kali',
@@ -1013,7 +1034,7 @@ export function pay(db,input,actor) {
   const start=monthBounds(inv.period).start;
   const paidOn=dateWithin(input.date,'Tanggal bayar',{min:start,minReason:'tidak boleh sebelum periode tagihan ('+dateLabel(start)+')'});
   if(value>outstanding(inv)) throw Error('Pembayaran melebihi sisa tagihan.');
-  if(db.payments.some(p=>!p.voided&&p.invoice===inv.id&&p.reference===reference)) throw Error('Referensi pembayaran ganda untuk invoice ini.');
+  if(db.payments.some(p=>!p.voided&&p.invoice===inv.id&&same(p.reference,reference))) throw Error('Referensi pembayaran ganda untuk invoice ini.');
   inv.paid+=value;
   const row={id:id(db.payments,'PAY'),invoice:inv.id,lot:inv.lot,recipient:inv.recipient,reference,amount:value,date:paidOn,actor};
   db.payments.push(row);

@@ -18,9 +18,10 @@ function channel(){
 function openLocal(){
   return new Promise((resolve,reject)=>{
     if(!globalThis.indexedDB)throw unavailable();
-    const req=indexedDB.open(database,1);
+    // Reject old writers after this workspace adopts the GM approval workflow.
+    const req=indexedDB.open(database,2);
     let blocked=false;
-    req.onupgradeneeded=()=>req.result.createObjectStore('workspace');
+    req.onupgradeneeded=event=>{if(event.oldVersion===0)req.result.createObjectStore('workspace');};
     req.onerror=()=>reject(req.error||unavailable());
     req.onblocked=()=>{
       blocked=true;

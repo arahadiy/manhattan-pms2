@@ -108,6 +108,10 @@ export async function roomRequest(request,db,bucket){
  const id=await roomDigest(token.slice(7));
  const op=request.headers.get('X-PMS-Action');
  if(op==='proof-put'||op==='proof-get')return proofRequest(request,db,bucket,id,op);
+ // A stale demo tab must refresh before writing a pre-approval snapshot.
+ // Compatibility check only. The version is not an authentication factor.
+ if((request.method==='PUT'||request.method==='POST'&&op!=='pages')&&request.headers.get('X-PMS-Workflow')!=='3')
+  return fail('Alur persetujuan telah diperbarui. Muat ulang halaman sebelum menyimpan.',428);
  if(op==='reserve'&&request.method==='PUT'){
   const result=await db.batch([
    db.prepare('INSERT OR IGNORE INTO pms2_demo_rooms (id,revision) SELECT ?,0 WHERE (SELECT COUNT(*) FROM pms2_demo_rooms)<100').bind(id),
@@ -118,7 +122,7 @@ export async function roomRequest(request,db,bucket){
   return entry.revision===0?json({ready:true}):stale();
  }
  if(op)return ledgerRequest(request,db,id,op);
- // Old tabs can still use pre-upgrade rooms until the first v2.5.2 save.
+ // Retain legacy snapshots for reading and migration.
  if(await one(db,'SELECT revision FROM pms2_ledger_heads WHERE room=?',id))return fail('Perbarui tab untuk membuka format ruang terbaru.',409);
  if(request.method==='GET'){
   const data=await read(db,id);

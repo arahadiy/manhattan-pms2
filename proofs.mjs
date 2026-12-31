@@ -53,6 +53,10 @@ function* attachments(state){
   for(const row of list||[]){
    yield row.attachment;
    for(const reply of row.replies||[])yield reply.attachment;
+   for(const review of row.reviews||[]){
+    yield review.closing?.photo;
+    yield review.closing?.beforePhoto;
+   }
    yield row.closing?.photo;
    yield row.closing?.beforePhoto;
   }

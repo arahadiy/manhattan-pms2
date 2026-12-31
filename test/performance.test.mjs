@@ -14,14 +14,21 @@ function building(){
 }
 const reading=(lot,p=period,extra={})=>({lot,period:p,date:p+'-03',e0:0,e1:120,w0:0,w1:5,...extra});
 
-test('Indexed monthly runs retain global tariffs, tenancy, work order amounts and fresh invoice status',()=>{
+test('Indexed monthly runs retain global tariffs, tenancy, work order amounts and fresh invoice status',t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2036-01-20T10:00:00Z')});
   const db=building(),lots=['Q7A','P7A'];
   o.saveRates(db,{lot:'*',period,ipl:19000,sf:2500},actor);
   o.savePerson(db,{lot:'Q7A',kind:'Penyewa',name:'QA Renter',start:'2036-01-13',end:'2036-06-12'},actor);
   o.saveMeterBatch(db,lots.map(l=>reading(l)),actor);
-  const service=d.addWO(db,{lot:'Q7A',date:'01/01/2036',requestBy:'QA',via:'Phone',category:'Plumbing'});
+  o.saveHandover(db,{lot:'Q7A',complete:true,completed:'01/01/2036',checks:o.handoverChecks},'QA CS');
+  const request=d.addRequest(db,{lot:'Q7A',date:'01/01/2036',name:'QA',reporter:'Pemilik',via:'Phone',category:'Plumbing'});
+  d.verifyRequest(db,request.id,{date:request.date,by:'QA CS'});
+  d.routeRequest(db,request.id,'Engineering');
+  const service=d.createWO(db,request.id,{date:request.date});
   d.addLine(db,service.id,{code:'BRG-001',qty:1,billable:true});
-  d.closeWO(db,service.id,{startDate:'02/01/2036',startTime:'08:00',closeDate:'02/01/2036',closeTime:'09:00',by:actor,action:'Uji'});
+  d.closeWO(db,service.id,{startDate:'02/01/2036',startTime:'08:00',closeDate:'02/01/2036',closeTime:'09:00',by:actor,action:'Uji',signed:true,
+    beforePhoto:{name:'Sebelum.jpg'},photo:{name:'Sesudah.jpg'}},'eng');
+  d.reviewWO(db,request.id,{decision:'confirm',via:'Phone',contact:'QA',note:'Sudah selesai.'},'QA CS','cs');
   o.addCharge(db,{lot:'P7A',period,qty:1,reference:'SIM',code:'BRG-001'},actor);
   const direct=lots.map(l=>o.billingPreview(db,l,period));
   const indexed=operationsScreens.ipl.rows(db,period);

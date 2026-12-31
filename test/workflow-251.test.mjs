@@ -46,9 +46,14 @@ test('Unassigned legacy complaint is referred exactly once and cannot create a W
  assert.throws(()=>d.createWO(db,r.id,{date}));
 });
 
-test('Engineering can consult statements without posting, editing bank data or recording transactions',()=>{
- for(const screen of ['accounts','debtor','ipl','we','handover-list'])assert.ok(canOpen('eng',screen));
- for(const act of ['view-statement','view-invoice','view-month'])assert.ok(can('eng',act));
+test('Engineering sees only utility billing and readings, CS receives read-only enquiries',()=>{
+ for(const screen of ['utilities','meters','handover-list'])assert.ok(canOpen('eng',screen));
+ for(const role of ['eng','cs']){
+  for(const screen of ['accounts','debtor','ipl','we','payments','approvals'])assert.equal(canOpen(role,screen),false);
+  for(const act of ['view-statement','view-invoice','view-month','pay-invoice','credit-note','approval-view'])assert.equal(can(role,act),false);
+ }
+ assert.ok(can('eng','utility-detail')&&can('cs','enquiry-detail'));
+ assert.ok(!can('eng','enquiry-detail')&&!can('cs','utility-detail'));
  for(const act of ['issue-month','post-month','undo-month','account-va','credit-save','pay-invoice','invoice-void','verify-str','edit-handover','resolve-referral'])assert.equal(can('eng',act),false);
  for(const act of ['edit-invite','edit-handover','add-handover','resolve-referral'])assert.ok(can('cs',act));
 });

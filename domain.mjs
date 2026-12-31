@@ -1,5 +1,5 @@
 // Business rules for synthetic demonstrations; no network or browser dependencies.
-export const statuses = ['Pesan Diterima', 'Dalam Pengecekan', 'Dalam Proses', 'Selesai'];
+export const statuses = ['Pesan Diterima', 'Dalam Pengecekan', 'Dalam Proses', 'Selesai', 'Menunggu Konfirmasi'];
 export const channels = ['Phone', 'Visit', 'Letter', 'WhatsApp', 'Social Media', 'Google Review', 'In Person Recording'];
 export const departments = ['Engineering', 'CS'];
 export const categories = [
@@ -109,7 +109,7 @@ function findById(rows, id) {
 }
 function activeWO(db, id) {
   const work = findById(db.orders,id);
-  requireThat(work.status !== 'Selesai', 'WO ini sudah ditutup.');
+  requireThat(!work.closing && !work.awaitingConfirmation && work.status !== 'Selesai', 'WO ini sudah ditutup.');
   return work;
 }
 function nextId(rows, prefix, width = 4) {
@@ -175,10 +175,19 @@ export function routeRequest(db, id, dept) {
   assertCS(db,request);
   requireThat(request.status === statuses[1] || (request.status === statuses[2] && !request.woId), 'Verifikasi laporan sebelum meneruskan. Laporan yang sudah memiliki WO tidak dapat diteruskan ulang.');
   requireThat(departments.includes(dept),'Pilih departemen yang terdaftar.');
+  requireRouting(dept,request.category);
   Object.assign(request,{dept,status:statuses[2]});
   return request;
 }
 
+function requireRouting(dept,...names) {
+  requireThat(dept==='Engineering' || !names.some(name=>needCategory(name).dept==='Engineering'),
+    'Pekerjaan teknis wajib ditangani Engineering. Pilih WO TO ENG atau minta Master memindahkan WO.');
+}
+function requireOwner(order,role){
+  requireThat(role==='master'||(role==='eng'&&order.dept==='Engineering')||(role==='cs'&&order.dept==='CS'),
+    'Hanya '+order.dept+' atau Master yang dapat mengubah WO ini.');
+}
 function orderFields(db, input, former) {
   const unit = findUnit(db,input.lot);
   const date = needDate(input.date,'Tanggal WO');
@@ -190,15 +199,17 @@ function orderFields(db, input, former) {
   return {
     date, estimated, lot:unit.lot, name:unit.name, description:clean(input.description),
     requestBy:need(input.requestBy,'Pemohon'), via:needChannel(input.via), category:cat.name,
-    subCategory, dept: former?.type === 'EX' ? former.dept : cat.dept,
+    subCategory, dept: former?.dept || cat.dept,
   };
 }
 function orderBase(db,type) {
   return { id: nextId(db.orders,type), type, requestId:'', status:'Pending', staff:[], lines:[], replies:[], closing:null };
 }
-export function addWO(db,input) {
+export function addWO(db,input,role) {
+  requireThat(['cs','eng','master'].includes(role),'Tidak berwenang membuat WO.');
   requireThat(!input.type || ['IN','Internal'].includes(input.type), 'WO eksternal dibuat dari Tenant Request.');
   const order = { ...orderBase(db,'IN'), ...orderFields(db,input) };
+  if(role==='eng') requireOwner(order,role);
   db.orders.unshift(order);
   return order;
 }
@@ -227,18 +238,24 @@ export function createWO(db, requestId, details = {}) {
     },base),
   };
   requireThat(dateKey(order.date) >= dateKey(request.verifiedDate), 'Tanggal WO tidak boleh sebelum tanggal verifikasi.');
+  requireRouting(order.dept,request.category,order.category);
+  requireThat(!db.orders.some(x=>x.requestId===request.id),'Laporan ini sudah memiliki WO.');
   db.orders.unshift(order);
   request.woId = order.id;
   return order;
 }
-export function editWO(db,id,input) {
+export function editWO(db,id,input,role) {
   const order = activeWO(db,id);
+  requireOwner(order,role);
+  requireThat(!Object.hasOwn(input,'type')||input.type===order.type,'Tipe WO tidak dapat diubah.');
+  requireThat(!Object.hasOwn(input,'requestId')||input.requestId===order.requestId,'Nomor laporan tidak dapat diubah.');
   const merged = { ...order, ...input };
   if (order.type === 'EX') merged.lot = order.lot;
   if (input.category && input.category !== order.category && !Object.hasOwn(input,'subCategory')) merged.subCategory = '';
   const next = orderFields(db,merged,order);
   if (order.type === 'EX') requireThat(dateKey(next.date) >= dateKey(findById(db.requests,order.requestId).verifiedDate), 'Tanggal WO tidak boleh sebelum tanggal verifikasi.');
-  if (order.dept !== next.dept) order.staff = [];
+  requireThat(next.lot===order.lot||!order.lines.some(l=>!l.removed),'Nomor unit tidak dapat diubah selama ada item aktif.');
+  requireRouting(order.dept,next.category);
   Object.assign(order,next);
   return order;
 }
@@ -249,10 +266,12 @@ export function assignStaff(db,id,names) {
   order.staff = unique;
   return order;
 }
-export function assignDepartment(db,id,dept) {
+export function assignDepartment(db,id,dept,role) {
+  requireThat(role==='master','Hanya Master yang dapat memindahkan WO.');
   const order = activeWO(db,id);
   requireThat(departments.includes(dept),'Pilih departemen yang terdaftar.');
   const request = order.requestId ? findById(db.requests,order.requestId) : null;
+  requireRouting(dept,order.category,...(request?[request.category]:[]));
   if(order.dept!==dept) order.staff=[];
   order.dept=dept;
   if(request) request.dept=dept;
@@ -303,6 +322,7 @@ export const isBillable = (order,line) => line.billable ?? order.type === 'EX';
 
 export function addLine(db,id,{code,qty,note,billable}) {
   const order = activeWO(db,id);
+  requireThat(order.type==='EX'||!billable,'WO internal tidak dapat ditagihkan ke penghuni. Buat WO dari laporan penghuni.');
   const item = db.items.find(x=>x.code===code && x.active!==false && !isPackage(x));
   requireThat(item,'Pilih barang atau jasa aktif dari Item Master File.');
   const price = itemRate(item,findUnit(db,order.lot));
@@ -333,8 +353,9 @@ export function addReply(db,id,input) {
   return reply;
 }
 
-export function closeWO(db,id,input) {
+export function closeWO(db,id,input,role) {
   const order = activeWO(db,id);
+  requireOwner(order,role);
   const startDate = needDate(input.startDate,'Tanggal mulai pekerjaan');
   const closeDate = needDate(input.closeDate,'Tanggal penutupan');
   const startTime = clean(input.startTime);
@@ -347,10 +368,57 @@ export function closeWO(db,id,input) {
     action:need(input.action,'Tindakan'),photo:input.photo || null,beforePhoto:input.beforePhoto || null,
     signedAt:input.signed ? new Date().toISOString() : null,
   };
-  const request = order.requestId ? findById(db.requests,order.requestId) : null;
+  const request = order.type==='EX' ? findById(db.requests,order.requestId) : null;
+  if(request){
+    requireThat(request.woId===order.id&&request.status===statuses[2]&&request.lot===order.lot,'Tautan WO dan laporan tidak sesuai.');
+    if(role!=='master')requireRouting(order.dept,request.category,order.category);
+    requireThat(closing.signedAt,'Tandatangani penyelesaian pekerjaan.');
+    requireThat(clean(closing.beforePhoto?.name)&&clean(closing.photo?.name),'Lengkapi foto sebelum dan sesudah untuk WO penghuni.');
+    const previous=request.reviews?.at(-1)?.closing;
+    if(previous)requireThat(stamp(closeDate,closeTime)>=stamp(previous.closeDate,previous.closeTime),
+      'Waktu penyelesaian ulang tidak boleh mendahului penyelesaian sebelumnya.');
+    order.awaitingConfirmation=true;
+    request.status=statuses[4];
+  }
   Object.assign(order,{status:'Selesai',closing});
-  if (request) Object.assign(request,{status:statuses[3],closedBy:closing.by,closedDate:closeDate});
   return order;
+}
+
+// A technical closure never implies acceptance by the resident. Existing closed
+// records lack awaitingConfirmation, so upgrading cannot reopen past invoices.
+export function reviewWO(db,requestId,input,actor,role) {
+  requireThat(role==='cs'||role==='master','Hanya TR/CS atau Master yang dapat mencatat konfirmasi penghuni.');
+  const request=findById(db.requests,requestId);
+  const order=findById(db.orders,request.woId);
+  requireThat(request.status===statuses[4]&&!request.closedDate&&order.type==='EX'&&order.requestId===request.id&&
+    order.lot===request.lot&&order.status==='Selesai'&&order.closing&&order.awaitingConfirmation===true,
+    'Laporan tidak sedang menunggu konfirmasi penghuni.');
+  requireThat(!db.invoices?.some(i=>!i.voided&&i.charges?.some(c=>c.reference===order.id||c.id?.startsWith(order.id+'-'))),
+    'WO sudah ditagih. Periksa tagihan bersama Finance sebelum melanjutkan.');
+  const {decision}=input;
+  requireThat(['confirm','reopen'].includes(decision),'Pilih hasil konfirmasi penghuni.');
+  const now=new Date(), at=now.toISOString();
+  const entry={
+    decision, contact:need(input.contact,'Nama penghuni yang dihubungi'), via:needChannel(input.via),
+    note:need(input.note,decision==='confirm'?'Catatan konfirmasi':'Alasan buka ulang'),
+    actor:need(actor,'Petugas TR/CS'), role, at, woId:order.id,
+  };
+  if(decision==='reopen'){
+    // Preserve every failed attempt without introducing another WO or billable line.
+    entry.closing=order.closing;
+    entry.staff=[...order.staff];
+    entry.department=order.dept;
+    entry.lines=order.lines.map(line=>({...line}));
+    Object.assign(order,{status:'Pending',closing:null});
+    request.status=statuses[2];
+  }else{
+    Object.assign(request,{status:statuses[3],closedBy:entry.actor,closedDate:dateJakarta(now)});
+  }
+  order.awaitingConfirmation=false;
+  (request.reviews??=[]).push(entry);
+  (db.audit??=[]).push({event:decision==='confirm'?'konfirmasi penghuni':'buka ulang WO',
+    entity:order.id, actor:entry.actor, at, reason:entry.note});
+  return request;
 }
 
 // The four sample units predate the Queen/Prince inventory and need a type for per-type catalogue prices.
@@ -385,8 +453,10 @@ export function seed(now = new Date()) {
   addLine(db,finished.id,{code:'BRG-001',qty:2,note:'Lampu ruang keluarga'});
   closeWO(db,finished.id,{
     startDate:addDays(today,-11),startTime:'13:00',closeDate:addDays(today,-11),closeTime:'14:00',
-    by:'QA Teknik 1',action:'Mengganti lampu dan menguji sakelar.',
-  });
+    by:'QA Teknik 1',action:'Mengganti lampu dan menguji sakelar.',signed:true,
+    beforePhoto:{name:'Simulasi sebelum perbaikan'},photo:{name:'Simulasi setelah perbaikan'},
+  },'eng');
+  reviewWO(db,closed.id,{decision:'confirm',contact:closed.name,via:'Phone',note:'Lampu berfungsi kembali.'},'QA CS 1','cs');
 
   const ongoing = make(-6,'B-0704','Mekanikal','Pendingin udara menetes saat menyala.','Penyewa','Phone');
   verifyRequest(db,ongoing.id,{date:ongoing.date,by:'QA CS 1'});
@@ -401,6 +471,6 @@ export function seed(now = new Date()) {
   addWO(db,{
     date:addDays(today,-34),lot:'B-0704',description:'Pemeriksaan pompa terjadwal.',
     requestBy:'QA Teknik 1',via:'In Person Recording',category:'Mekanikal',subCategory:'Pompa',
-  });
+  },'eng');
   return db;
 }

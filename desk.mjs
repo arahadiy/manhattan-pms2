@@ -3,7 +3,7 @@ import {activePerson,dateLabel,periodLabel,handoverChecks} from './operations.mj
 
 // Identical predicates for each dashboard total and the list opened by that total.
 export function queues(role,today=dateKey(dateJakarta())) {
-  const work=r=>role!=='eng'||r.dept==='Engineering';
+  const work=r=>role==='eng'?r.dept==='Engineering':role==='cs'?r.dept==='CS':true;
   const unit=r=>!!r.tower;
   const def=(title,screen,match,amount)=>({title,screen,match,amount});
   return {
@@ -12,9 +12,12 @@ export function queues(role,today=dateKey(dateJakarta())) {
     handed:def('Unit Sudah STR',role==='eng'?'handover-list':'handover-report',r=>unit(r)&&!!r.str),
     leases:def('Sewa aktif','renters',r=>activePerson(r,today)),
     expired:def('Penyewa kedaluwarsa','renters',r=>!r.inactive&&!!r.end&&r.end<today),
-    pending:def(role==='eng'?'WO Engineering':'WO Pending','wo',work),
+    pending:def(role==='eng'?'WO Engineering':role==='cs'?'WO CS':'WO Pending','wo',work),
     late:def('WO lewat estimasi','wo',r=>work(r)&&!!dateKey(r.estimated)&&dateKey(r.estimated)<today),
     noStaff:def('WO tanpa petugas','wo',r=>work(r)&&!r.staff.length),
+    confirmations:def('Konfirmasi penghuni','open',r=>r.status===statuses[4]),
+    approvals:def('Menunggu persetujuan GM','approvals',r=>r.status==='Menunggu'),
+    enquiry:def('Saldo penghuni','enquiries',r=>r.balance>0),
     cr:def('Menunggu Developer/CR','referrals',r=>!r.resolution),
     routed:def('Menunggu BUAT WO','open',r=>!r.referredTo&&r.status===statuses[2]&&!r.woId),
     meters:def('Meter perlu tinjauan','meters',r=>r.flags.length&&!r.confirmed),
@@ -35,13 +38,13 @@ export function deskSummary(db,role,period,screens,E) {
     const list=(cache[scope]??=screens[screen].rows(db,period,{scope,months:1})).filter(match);
     const value=amount?money(list.reduce((n,row)=>n+row[amount],0)):list.length;
     const count=amount?'<small>'+new Set(list.map(r=>r.lot)).size+' unit · '+list.length+' akun</small>':'';
-    return '<button type="button" class="stat '+(list.length&&['held','overdue','late','routed','meters'].includes(key)?'attention':'')+'" data-screen="'+screen+'" data-queue="'+key+'"><span>'+E(title)+'</span><strong>'+E(value)+'</strong>'+count+'</button>';
+    return '<button type="button" class="stat '+(list.length&&['approvals','confirmations','held','overdue','late','routed','meters'].includes(key)?'attention':'')+'" data-screen="'+screen+'" data-queue="'+key+'"><span>'+E(title)+'</span><strong>'+E(value)+'</strong>'+count+'</button>';
   }).join('')+'</div></section>';
   const finance=['fin','master'].includes(role), cs=['cs','master'].includes(role);
-  return (finance?section('Piutang semua periode',['balance','overdue'])+section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']):'')+
+  return (finance?section('Piutang semua periode',['balance','overdue','approvals'])+section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']):'')+
     (cs?section('Unit & penghuni',['inventory','owners','handed','leases','expired']):'')+
     (role==='eng'?section('Pemeriksaan · '+periodLabel(period),['meters','handed']):'')+
-    section('Tindak lanjut',cs?['routed','pending','noStaff','late','cr']:['pending','noStaff','late']);
+    section('Tindak lanjut',cs?['routed','confirmations','pending','noStaff','late','cr',...(role==='cs'?['enquiry']:[])]:['pending','noStaff','late']);
 }
 
 export function setupHandover(screens) {

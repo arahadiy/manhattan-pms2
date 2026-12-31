@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addDays, dateJakarta, timeJakarta, dateKey, money, parseMoney, duration, seed, statuses,
   addRequest, verifyRequest, routeRequest, createWO, addWO, editWO, assignStaff,
-  saveItem, addLine, removeLine, addReply, closeWO,
+  saveItem, addLine, removeLine, addReply, closeWO, reviewWO, assignDepartment,
 } from '../domain.mjs';
 
 const now = new Date('2026-12-02T17:05:00Z');
@@ -18,7 +18,7 @@ const woInput = {
 };
 const closingInput = {
   startDate:today,startTime:'12:30',closeDate:today,closeTime:'13:40',by:'QA CS 2',
-  action:'Uji penanganan.',photo:{name:'uji.jpg'},
+  action:'Uji penanganan.',photo:{name:'uji.jpg'},beforePhoto:{name:'awal.jpg'},signed:true,
 };
 
 test('Jakarta rollover, strict dates, leap-year parsing, and integer Rupiah', () => {
@@ -35,9 +35,9 @@ test('Jakarta rollover, strict dates, leap-year parsing, and integer Rupiah', ()
   assert.ok(Number.isNaN(parseMoney('125.22')));
 });
 
-test('seed shows all request states, both WO types, and duration buckets', () => {
+test('seed shows historical request states, both WO types, and duration buckets', () => {
   const db = seed(now);
-  assert.deepEqual(db.requests.map((r)=>r.status),statuses);
+  assert.deepEqual(db.requests.map((r)=>r.status),statuses.slice(0,4));
   assert.deepEqual(db.orders.map((r)=>r.type),['IN','EX','EX']);
   assert.equal(duration(db.orders[0],now).month,'lebih 1 bln');
   assert.equal(duration(db.orders[1],now).text,'6 Hari 0 Jam');
@@ -54,7 +54,7 @@ test('report required fields reject bad input without adding a record', () => {
 
 test('external request keeps verified, routed, reply, and closing history', () => {
   const db = seed(now);
-  const req = addRequest(db,requestInput);
+  const req = addRequest(db,{...requestInput,category:'Layanan Penghuni'});
   assert.equal(req.status,statuses[0]);
   assert.deepEqual(req.attachment,{name:'uji.txt'});
   assert.throws(()=>routeRequest(db,req.id,'CS'));
@@ -65,7 +65,7 @@ test('external request keeps verified, routed, reply, and closing history', () =
   assert.equal(req.verifiedBy,'QA CS 1');
   routeRequest(db,req.id,'CS');
   assert.equal(req.status,statuses[2]);
-  const work = createWO(db,req.id,{date:today,subCategory:'Kebocoran'});
+  const work = createWO(db,req.id,{date:today,subCategory:'Akses'});
   assert.equal(work.id,'EX0003');
   assert.equal(work.requestId,req.id);
   assert.equal(work.estimated,'17/12/2026');
@@ -78,44 +78,50 @@ test('external request keeps verified, routed, reply, and closing history', () =
   assert.equal(req.status,statuses[2]);
   const reply = addReply(db,work.id,{text:'Sudah dijadwalkan.',by:'QA CS 1',date:today,attachment:'uji.txt'});
   assert.equal(work.replies[0],reply);
-  assert.throws(()=>closeWO(db,work.id,{...closingInput,closeTime:'12:15'}));
+  assert.throws(()=>closeWO(db,work.id,{...closingInput,closeTime:'12:15'},'cs'));
   assert.equal(req.status,statuses[2]);
-  closeWO(db,work.id,closingInput);
+  closeWO(db,work.id,closingInput,'cs');
   assert.equal(work.status,'Selesai');
   assert.equal(work.closing.startTime,'12:30');
   assert.equal(work.closing.photo.name,'uji.jpg');
+  assert.equal(req.status,statuses[4]);
+  assert.equal(req.closedBy,'');
+  reviewWO(db,req.id,{decision:'confirm',contact:'QA Reporter',via:'Phone',note:'Sudah berfungsi.'},'QA CS 2','cs');
   assert.equal(req.status,statuses[3]);
   assert.equal(req.closedBy,'QA CS 2');
-  assert.equal(req.closedDate,today);
-  assert.throws(()=>editWO(db,work.id,{description:'tidak'}));
+  assert.equal(req.closedDate,dateJakarta());
+  assert.throws(()=>editWO(db,work.id,{description:'tidak'},'cs'));
   assert.ok(db.requests.includes(req));
   assert.ok(db.orders.includes(work));
 });
 
 test('internal work order can change lot and department; cannot reply', () => {
   const db = seed(now);
-  assert.throws(()=>addWO(db,{...woInput,type:'EX'}));
-  const work = addWO(db,woInput);
+  assert.throws(()=>addWO(db,{...woInput,type:'EX'},'eng'));
+  const work = addWO(db,woInput,'eng');
   assert.equal(work.id,'IN0002');
   assert.equal(work.estimated,'17/12/2026');
   assert.equal(work.type,'IN');
   assert.equal(work.requestId,'');
   const requestsBefore = structuredClone(db.requests);
   assignStaff(db,work.id,['QA Teknik 1']);
-  editWO(db,work.id,{lot:'A-0101',category:'Layanan Penghuni'});
+  editWO(db,work.id,{lot:'A-0101',category:'Layanan Penghuni'},'eng');
+  assert.equal(work.dept,'Engineering');
+  assert.throws(()=>assignDepartment(db,work.id,'CS','eng'),/Master/);
+  assignDepartment(db,work.id,'CS','master');
   assert.equal(work.lot,'A-0101');
   assert.equal(work.name,'QA Owner');
   assert.equal(work.dept,'CS');
   assert.deepEqual(work.staff,[]);
   assert.throws(()=>addReply(db,work.id,{text:'uji',by:'QA CS 1',date:today}));
-  closeWO(db,work.id,closingInput);
+  closeWO(db,work.id,closingInput,'cs');
   assert.equal(work.status,'Selesai');
   assert.deepEqual(db.requests,requestsBefore);
 });
 
 test('item line price is a numeric snapshot; remove leaves line history', () => {
   const db = seed(now);
-  const work = addWO(db,woInput);
+  const work = addWO(db,woInput,'eng');
   const item = saveItem(db,{code:'test-01',description:'Uji',price:'Rp\u00a01.250.000'});
   assert.throws(()=>saveItem(db,{code:'test-01',description:'Uji 2',price:999}));
   assert.throws(()=>saveItem(db,{code:'test-02',description:'Uji 2',price:0.5}));

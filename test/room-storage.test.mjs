@@ -30,7 +30,7 @@ test('legacy room migrates on save, keeps its proof and isolates other rooms',as
  const data='data:text/plain;base64,QQ==';
  state.requests[0].attachment={name:'contoh.txt',data};
  const legacy=(method,revision)=>send('/api/demo-room',{method,headers:{
-  Authorization:'Bearer '+code,'Content-Type':'application/json'
+  Authorization:'Bearer '+code,'X-PMS-Workflow':'3','Content-Type':'application/json'
  },body:JSON.stringify({revision,state})});
  assert.equal((await legacy('POST',0)).status,201);
  const client=roomClient(send), current=await client(code);
@@ -88,4 +88,36 @@ test('only one of two competing writers can publish the same revision',async()=>
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
  assert.equal(results[1-winner].reason.status,409);
  assert.deepEqual(await fresh(code),{revision:2,state:snapshots[winner].state});
+});
+
+test('older browser builds cannot publish a ledger without the new approval workflow',async()=>{
+ const code=roomCode();
+ await roomClient(send)(code,'POST',{revision:0,state:fixture()});
+ const saved=await fresh(code);
+ for(const op of ['upload','commit','']){
+  const res=await send('/api/demo-room',{method:'PUT',headers:{Authorization:'Bearer '+code,'X-PMS-Action':op},body:'{}'});
+  assert.equal(res.status,428);
+ }
+ assert.deepEqual(await fresh(code),saved);
+});
+
+test('Finance proposal survives shared reload and only one competing GM decision posts',async()=>{
+ const {requestCorrection,decideCorrection}=await import('../approvals.mjs');
+ const code=roomCode(),state=fixture();
+ const finance=roomClient(send);
+ await finance(code,'POST',{revision:0,state});
+ const request=requestCorrection(state,'credit-save',{lot:'Q7A',component:'ipl',amount:85000,start:'2026-12',end:'2027-02',reason:'Cek bukti demo',reference:'SIM-Q7A'},'QA Finance','fin');
+ await finance(code,'PUT',{revision:1,state});
+ const gm=roomClient(send), other=roomClient(send);
+ const first=await gm(code), second=await other(code);
+ assert.equal(first.state.credits.length,0);
+ decideCorrection(first.state,request.id,true,'Sesuai','QA Master','master');
+ decideCorrection(second.state,request.id,false,'Perlu revisi','QA Master','master');
+ await gm(code,'PUT',first);
+ await assert.rejects(other(code,'PUT',second),{status:409});
+ const result=await fresh(code);
+ assert.equal(result.state.credits.length,1);
+ assert.equal(result.state.credits[0].balance,85000);
+ assert.equal(result.state.approvals[0].status,'Disetujui');
+ assert.equal(result.state.approvals[0].decidedBy,'QA Master');
 });

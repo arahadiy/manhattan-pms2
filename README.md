@@ -1,16 +1,26 @@
-# Manhattan PMS v2.5.2
+# Manhattan PMS v2.5.3
 
-Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
+Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu kembali ke CS untuk konfirmasi penghuni sebelum melanjutkan ke Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
 
 - **Finance** dapat menerbitkan IPL/SF untuk 1–12 bulan per unit tanpa menunggu meter. Pilih **Generate Invoice WE** untuk air dan listrik. Opsi **Gabungan** tetap tersedia untuk satu bulan. Layanan dapat diproses melalui pilihan **OT**. Hindari data asli di situs publik ini.
 - **Daftar Draf** membuka kembali jenis dan rentang asli. Satu bulan menghasilkan satu tagihan per penerima dan kelompok biaya. Sistem menolak komponen yang sudah terbit. Jika data berubah, tarik draf dengan **Undo Generate** lalu periksa dan buat ulang.
 - **Rekonsiliasi STR** mencocokkan referensi dan nilai IPL serta SF secara terpisah sebelum tagihan terkait dapat diterbitkan. Beban tetap dan PJU berupa nominal bulanan opsional, awal Rp0.
 - **CS** mencatat rujukan sebelum STR dalam **Rujukan Developer/CR**. Hubungi PIC di luar aplikasi dan catat konfirmasinya di sini. Laporan setelah STR dapat dibuatkan WO melalui **BUAT WO** atau **Work Order → Tambah → Eksternal** setelah verifikasi dan penentuan tujuan.
 - **Serah Terima** menerima input berdasarkan nomor unit. Koreksi undangan dan STR menyimpan petugas, waktu, alasan dan perubahan nilai. Riwayat penyewa juga menyimpan masa sewa, tanggal kontrak dan perubahan profil.
-- **Engineering** dapat melihat Debtor Account, mutasi dan rincian invoice. Hak pencatatan pembayaran dan penerbitan tetap pada Finance serta Master.
+- **Engineering** dapat melihat pemakaian, tarif dan komponen tagihan utilitas melalui **Account Receivable → Tagihan Utilitas**. Rincian tagihan lain, saldo debitur dan pembayaran tidak tersedia untuk peran ini.
 - Statement of Account mengelompokkan invoice lintas periode berdasarkan unit, nama debitur dan peran. Virtual Account hanya untuk latihan. Hasil cetak masih contoh.
 
 **PMS2 adalah demo Tenant Request, Work Order, tenancy, serah terima, Housekeeping, meter dan penagihan bulanan Manhattan. Gunakan data fiktif.**
+
+## Pengujian persetujuan dan akses v2.5.3
+
+1. Dalam latihan, pilih **Finance → Ajukan koreksi pembayaran → Buka Riwayat Pembayaran**. Pilih pembayaran contoh lalu **Batalkan Pembayaran**. Masukkan alasan dan pilih **Ajukan ke GM**. Pembayaran masih tercatat.
+2. Beralih ke **Master → Tinjau pengajuan Finance → Buka Persetujuan GM** atau buka **Debtor → Persetujuan GM**. Pilih satu baris, periksa dokumen dan nilai, lalu setujui atau tolak. Penolakan memerlukan alasan. Jika data berubah, tolak pengajuan dan minta Finance memeriksanya kembali. Riwayat menyimpan waktu, petugas dan keputusan.
+3. Kembali ke **Customer Service → Debtor → Saldo Penghuni** untuk memeriksa saldo, tagihan terbuka dan jatuh tempo. Data hanya dapat dilihat. Nomor rekening dan referensi transfer tidak ditampilkan.
+4. Pembatalan invoice, pembatalan pembayaran, pembuatan dan pembatalan nota kredit, pembatalan layanan, perubahan IPL break, pencatatan dan pembatalan prabayar serta rekonsiliasi STR memerlukan persetujuan GM. Ajukan kredit prabayar sebelum menghubungkannya ke STR. Penagihan dan pencatatan pembayaran biasa tetap berjalan seperti sebelumnya.
+5. CS tidak dapat menyelesaikan pekerjaan Engineering. Hanya Master yang dapat memindahkan departemen WO. WO internal baru tidak membebankan biaya kepada penghuni. Riwayat lama dipertahankan. Perubahan luas unit memerlukan Master. CS dan HK hanya dapat membatalkan siklus kontrak yang belum dimulai. Siklus yang sudah ditagihkan harus diselesaikan melalui Finance.
+
+Muat ulang tab lama sebelum bekerja. Ini simulasi peran di browser. Siapa pun yang dapat membuka demo bisa memilih Master. Hak akses server dan autentikasi pegawai belum tersedia. Gunakan data fiktif saja.
 
 ## Coba demo
 
@@ -28,7 +38,7 @@ Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, 
 2. Pilih baris laporan baru. Verifikasi, teruskan melalui **WO TO ENG** atau **WO TO CS**, lalu pilih **BUAT WO**.
 3. Di **Work Order**, pilih WO eksternal tersebut. Coba edit, tambah petugas, balas laporan, serta tambahkan item atau jasa dari **Item Master File**. Untuk pekerjaan internal, buat WO dari **Work Order**.
 4. Cetak WO lewat **Cetak WO**. Masukkan waktu kerja dan tindakan melalui **Tutup WO**, lalu centang tanda tangan. WO penghuni memerlukan foto demo sebelum dan sesudah. **Cetak Penutupan** menampilkan hasil dan foto.
-5. Periksa **Tenant Request Selesai**, **Work Order Close** (filter tahun), dan **Work Order Report** (filter rentang tanggal WO). Kembali ke **Home** untuk memeriksa penghitung status.
+5. Kembali ke CS. Di **Tenant Request Belum Selesai**, pilih **Konfirmasi Penghuni**. Catat nama, kanal dan hasil. Jika keluhan belum selesai, buka ulang WO yang sama. Jika tidak ada jawaban, biarkan menunggu. Biaya WO baru tersedia setelah konfirmasi selesai. Periksa **Tenant Request Selesai**, **Work Order Close** (filter tahun), dan **Work Order Report** (filter rentang tanggal WO). Kembali ke **Home** untuk memeriksa penghitung status.
 6. Untuk mencoba di layar ponsel tanpa memublikasikan demo, gunakan tampilan perangkat seluler di alat pengembang browser. Geser tabel secara horizontal untuk kolom di luar layar.
 
 ## Tenancy, serah terima, dan Finance

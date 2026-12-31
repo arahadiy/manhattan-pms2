@@ -65,7 +65,12 @@ test('Q7A follows the same complaint, WO, billable repair, draft, invoice and pa
   assert.equal(step('fin','terbit').blocked,true);
   const photo={name:'latihan.png',data:'data:image/png;base64,QQ=='};
   d.closeWO(db,wo.id,{startDate:date,startTime:'08:00',closeDate:date,closeTime:'09:00',
-    by:'QA Teknik 1',action:'Ganti pipa wastafel',beforePhoto:photo,photo,signed:true});
+    by:'QA Teknik 1',action:'Ganti pipa wastafel',beforePhoto:photo,photo,signed:true},'eng');
+  assert.equal(step('cs','laporan').screen,'open');
+  assert.equal(step('cs','konfirmasi').blocked,false);
+  assert.equal(step('fin','terbit').blocked,true);
+  assert.ok(!o.chargeRows(db,period,lot).length);
+  d.reviewWO(db,report.id,{decision:'confirm',via:'Phone',contact:'Penghuni',note:'Selesai'},'QA CS','cs');
   assert.equal(step('cs','laporan').screen,'done');
   assert.equal(step('eng','tutup').done,true);
   assert.equal(step('fin','terbit').blocked,false);
