@@ -30,7 +30,7 @@ function indexCases(db,withBalances=false){
 
 // Append once per overdue bill. Login, reload and saving the same ledger must be idempotent.
 // A settled, untouched task may retire automatically. A human case always stays with TR.
-export function syncCollections(db,day=today()){
+export function syncCollections(db,day=db.practice?.normal?.day||today()){
   const {assigned,disputes,holds}=indexCases(db);
   const ids=new Set(db.requests.map(r=>r.id));
   const date=dateLabel(day);
@@ -77,7 +77,7 @@ function indexedRow(i,index,day){
     broken:!!promise&&promise<day,attempts:events.reduce((n,e)=>n+Number(!!e.reminder),0)};
 }
 
-export function collectionRows(db,day=today()){
+export function collectionRows(db,day=db.practice?.normal?.day||today()){
   const index=indexCases(db,true), rows=[];
   for(const i of db.invoices)if(overdue(i,day))rows.push(indexedRow(i,index,day));
   return rows.sort((a,b)=>Number(b.broken)-Number(a.broken)||b.days-a.days||b.balance-a.balance);
@@ -86,7 +86,7 @@ export function collectionRows(db,day=today()){
 export function collectable(db,id,role){
   if(!['cs','fin','master'].includes(role))throw Error('Hanya TR, Finance atau Master yang dapat menindaklanjuti tagihan.');
   const i=db.invoices.find(i=>i.id===id);
-  const day=today();
+  const day=db.practice?.normal?.day||today();
   if(!i||!overdue(i,day))throw Error('Invoice tidak lagi menunggak. Periksa saldo terbaru.');
   const row=indexedRow(i,indexCases(db,true),day);
   if(row.hold)throw Error(row.hold+'. Tunda pengingat dan periksa permintaan bersama TR.');
@@ -113,7 +113,7 @@ export function logReminder(db,id,input,actor,role){
 }
 
 // Invoice-period balances are current. Dated receipts and credit movements have a separate basis.
-export function monthlyReport(db,period,day=today()){
+export function monthlyReport(db,period,day=db.practice?.normal?.day||today()){
   monthBounds(period);
   const out={period,day,count:0,billed:0,applied:0,credited:0,remaining:0,penalties:0,prepaid:0,
     cancelled:0,collected:0,reversed:0,notes:0,cancelledNotes:0,unpaid:0,overdue:0,

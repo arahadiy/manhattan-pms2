@@ -31,7 +31,7 @@ const profileCols=[col('Tanggal lahir',r=>o.dateLabel(r.dob)),col('Jenis kelamin
   col('Alamat','address'),col('KTP (fiktif)','citizenId'),col('NPWP (fiktif)','taxId')];
 const ownershipActions=[['person-edit','Ubah Profil','✎'],['member-add','Tambah Anggota','＋'],['person-details','Lihat Profil / Keluarga','◉'],['person-end','Terminate Lot','✓']];
 // Keep the original recipient on historical invoices, even after a sale or tenant change.
-export function accountRows(db,asOf=d.dateKey(d.dateJakarta())) {
+export function accountRows(db,asOf=db.practice?.normal?.day||d.dateKey(d.dateJakarta())) {
   const map=new Map(), banks=new Map((db.accountVAs||[]).map(v=>[v.id,v.banks]));
   function account(lot,recipient,party='Pemilik'){
     const id=JSON.stringify([lot,recipient,party]);
@@ -168,8 +168,8 @@ export const operationsScreens = {
     col('Virtual Account (demo)',r=>r.vas.map(v=>v.bank+' · '+v.number).join(' / '))],
     toolbar:[['view-statement','Statement of Account','◉'],['print-statement','Cetak Mutasi','▧'],['account-va','Virtual Account','✎']],
     rows:db=>accountRows(db)},
-  debtor:{columns:[col('Status',o.invoiceStatus),col('No. Invoice','id'),col('Nomor cetak',invoiceNumber),col('Jenis',billLabel),col('No. Unit','lot'),col('Penerima','recipient'),monthCol('Periode','period'),col('Jatuh Tempo',r=>o.dateLabel(r.due)),cash('Total',r=>r.total),cash('Nota Kredit',r=>r.credited||0),cash('Dibayar',r=>r.paid),cash('Sisa Tagihan',o.outstanding),col('Alasan Batal',r=>r.voided?.reason)],
-    toolbar:[['view-invoice','Lihat Invoice','◉'],['pay-invoice','Catat Pembayaran','＋'],['print-invoice','Cetak Invoice','▧'],['preview-print','Pratinjau','◉'],['credit-note','Nota Kredit','−'],['invoice-void','Batalkan Invoice','×']],
+  debtor:{columns:[col('Status',o.invoiceStatus),col('Pengiriman',i=>i.voided?'Dibatalkan':i.delivery?'Dicatat terkirim · '+i.delivery.channel+' · '+d.dateTimeLabel(i.delivery.at):'Belum ada catatan kirim'),col('No. Invoice','id'),col('Nomor cetak',invoiceNumber),col('Jenis',billLabel),col('No. Unit','lot'),col('Penerima','recipient'),monthCol('Periode','period'),col('Jatuh Tempo',r=>o.dateLabel(r.due)),cash('Total',r=>r.total),cash('Nota Kredit',r=>r.credited||0),cash('Dibayar',r=>r.paid),cash('Sisa Tagihan',o.outstanding),col('Alasan Batal',r=>r.voided?.reason)],
+    toolbar:[['view-invoice','Lihat Invoice','◉'],['pay-invoice','Catat Pembayaran','＋'],['print-invoice','Cetak Invoice','▧'],['delivery','Catat pengiriman',''],['preview-print','Pratinjau','◉'],['credit-note','Nota Kredit','−'],['invoice-void','Batalkan Invoice','×']],
     rows:(db,period)=>db.invoices.filter(r=>r.period===period)}
 };
 
@@ -304,7 +304,7 @@ export function invoiceLines(i) {
   const main=i.kind==='OT'?[]:[['IPL',i.IPL],['SF',i.SF],
     ['Listrik'+(i.reading?' · '+usage('e0','e1','kWh')+tariff('electricity'):''),i.electricity],
     ['Air'+(i.reading?' · '+usage('w0','w1','m³')+tariff('water'):''),i.water],
-    ...(i.fixed?[['Beban tetap',i.fixed]]:[]),...(i.pju?[['PJU',i.pju]]:[]),
+    ...(i.fixed?[['Beban tetap',i.fixed]]:[]),...(i.pju?[[i.tariffs?.ppju?'PPJU '+i.tariffs.ppju+'%':'PJU',i.pju]]:[]),
     ...(i.tax?[['PPN listrik & air'+(i.tariffs?' '+String(i.tariffs.ppn).replace('.',',')+'%':''),i.tax]]:[]),
     ['Kredit IPL',i.credit?-i.credit:0],...(i.sfCredit?[['Kredit SF',-i.sfCredit]]:[])];
   return [...main,...(i.penalties||[]).map(p=>['Denda tahap '+p.stage+' · '+p.rate+'% · '+(p.sourceNumber||invoiceNumber({id:p.sourceId})),p.amount]),...(i.charges||[]).map(c=>[c.label+' × '+String(c.qty).replace('.',',')+' '+(c.quantityUnit||'')+(c.source==='Work Order'?' · '+c.reference:''),c.total??c.qty*c.rate])];

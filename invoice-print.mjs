@@ -135,6 +135,7 @@ export function invoicePrint(db,i,E=escape){
       <div class="mc-cap"><div>DESCRIPTION</div><div>AMOUNT (Rp)</div></div>
       <div class="mc-body">${page.map(row).join('')}</div>
       <div class="mc-total"><div>${last?'GRAND TOTAL :':'BERSAMBUNG'}</div><div class="mc-val">${last?money(i.total):''}</div></div>
+      ${last&&i.priorBalance&&!i.voided?'<div class="mc-prior">Saldo '+E(i.priorBalance.count)+' invoice sebelumnya per '+E(dateName(i.priorBalance.day))+' · Rp. '+rupiah.format(i.priorBalance.amount)+'<br>Total termasuk saldo sebelumnya saat terbit · Rp. '+rupiah.format(i.total+i.priorBalance.amount)+'</div>':''}
       <div class="mc-sign"><div class="mc-date">MEDAN, ${E(issue)}</div>
         <div class="mc-bank">${E(bank)}</div><div class="mc-finance">Finance</div>
       </div>

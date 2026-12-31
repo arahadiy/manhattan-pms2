@@ -13,11 +13,11 @@ const table=groups=>Object.fromEntries(groups.flatMap(([roles,names])=>names.map
 const screenRoles=table([
   [[...everyone,'hk'],['home','practice','cases']],
   [everyone,['items','open','done','wo','closed','report']],
-  [tenancy,['referrals','lot-type','lot-master','active','inactive','owners','renters']],
+  [tenancy,['unit','referrals','lot-type','lot-master','active','inactive','owners','renters']],
   [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
   [['eng'],['handover-list']],
   [['eng','fin','master'],['meters']],
-  [finance,['finance','bank','collect','fees','reports','closing','accounts','debtor','ipl','we','approvals']],
+  [finance,['monthly','finance','bank','collect','fees','reports','closing','accounts','debtor','ipl','we','approvals']],
   [tenancy,['enquiries']],
   [['eng','master'],['utilities']],
   [finance,['drafts','payments','credit-notes','charges','credits']],
@@ -39,7 +39,7 @@ const actionRoles=table([
   [master,['item-add','item-edit','type-add','type-edit','type-archive','rate-save','rates-all','utility-save','utility-archive']],
   [meters,['meter-add','meter-edit','meter-confirm']],
   [['eng','fin','master'],['meter-photos']],
-  [finance,['view-month','post-print','preview-print','receipt']],
+  [finance,['delivery','view-month','post-print','preview-print','receipt']],
   [['cs','master','fin','eng'],['handover-view']],
   [['cs','fin','master'],['handover-history','print-handover','print-invite','print-handover-report']],
   [finance,['view-statement','view-invoice','approval-view']],
@@ -67,4 +67,4 @@ export function denial(role,action,{screen='',order=null}={}) {
 export const can=(role,action,context)=>!denial(role,action,context);
 
 // Home search opens the unit in a screen the department already has in its menu.
-export const unitScreen=role=>({cs:'lot-master',master:'lot-master',fin:'ipl',eng:'meters'})[role]||'';
+export const unitScreen=role=>({cs:'unit',master:'unit',fin:'monthly',eng:'meters'})[role]||'';

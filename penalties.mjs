@@ -39,7 +39,7 @@ export function penaltyLines(db,period,lot,preview=false){
     const stage=policy.stages.indexOf(month(period)-month(i.due))+1;
     const prior=previous.get(i.id)||{stage:0,amount:0};
     if(!stage||stage<=prior.stage||policy.mode==='first'&&stage>1)continue;
-    const principal=policy.base==='ipl'?(i.IPL||0)-(i.credit||0):i.total-(i.penalties||[]).reduce((n,c)=>n+c.amount,0);
+    const principal=policy.base==='ipl'?(i.IPL||0)-(i.credit||0):i.total-(i.penalties||[]).reduce((n,c)=>n+c.amount,0)-(i.charges||[]).reduce((n,c)=>n+c.total,0);
     const base=Math.min(principal,i.total)-(i.paid||0)-(i.credited||0);
     if(!Number.isSafeInteger(base)||base<=0)continue;
     const rate=rates[stage-1],amount=Math.round(base*rate/100)-(policy.mode==='difference'?prior.amount:0);

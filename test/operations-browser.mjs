@@ -33,8 +33,9 @@ try{
  };
  await cs.goto(base);
  await action(cs,'login-cs');
- await cs.locator('#home-search').fill('Q-7A');
- await cs.locator('[data-home-lot="Q7A"]').click();
+ await cs.locator('#unit-find').fill('Q-7A');
+ await cs.locator('[data-unit-open="Q7A"]').click();
+ await cs.locator('[data-unit-manage="Q7A"]').click();
  await row(cs,'Q7A').click();
  await action(cs,'unit-edit');
  await fill(cs,'owner','Pemilik Browser QA');

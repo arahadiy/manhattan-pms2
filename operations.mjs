@@ -689,9 +689,9 @@ const payableDays=(unit,from,to)=>{
 };
 export const activeInvoices=(db,lot,period)=>db.invoices.filter(i=>!i.voided&&i.lot===lot&&i.period===period);
 // MC invoices saved before separate runs contain both components, even if one was zero.
-export const coversComponent=(invoice,component)=>invoice.kind==='OT'
-  ? component==='ot'
-  : ['ipl','we'].includes(component)&&(!invoice.scope||invoice.scope==='all'||invoice.scope===component);
+export const coversComponent=(invoice,component)=>component==='ot'
+  ? invoice.kind==='OT'||!!invoice.charges?.length
+  : invoice.kind!=='OT'&&['ipl','we'].includes(component)&&(!invoice.scope||invoice.scope==='all'||invoice.scope===component);
 export const outstanding=i=>i.voided?0:i.total-(i.credited||0)-i.paid;
 export const invoiceStatus=i=>i.voided?'Dibatalkan':outstanding(i)<=0?'Lunas':i.paid?'Dibayar sebagian':'Belum dibayar';
 
@@ -764,7 +764,10 @@ function calculatePreview(db,lot,period,scope) {
   const u=lotOf(db,lot), b=monthBounds(period);
   const all=scope==='all', ipl=all||scope==='ipl', we=all||scope==='we', ot=all||scope==='ot';
   const issued=activeInvoices(db,u.lot,period).filter(i=>all||coversComponent(i,scope));
-  const main=issued.filter(x=>x.kind!=='OT'), services=issued.filter(x=>x.kind==='OT');
+  const main=scope==='ot'?[]:issued.filter(x=>x.kind!=='OT');
+  const services=ot?issued.filter(x=>coversComponent(x,'ot')):[];
+  // The service view projects just its share of a combined monthly invoice.
+  const billedServices=services.reduce((n,i)=>n+(i.kind==='OT'?i.total:chargeTotal(i.charges)),0);
   const m=we&&db.meters.find(x=>x.lot===u.lot&&x.period===period);
   const parties=occupancy(db,u,period);
   const charges=ot?chargeRows(db,period,u.lot).filter(x=>x.status==='Belum ditagih'):[];
@@ -798,11 +801,11 @@ function calculatePreview(db,lot,period,scope) {
   const issueTotal=sumOf(pending.parts,'total')+chargeTotal(toIssue);
   const fee=rows=>rows.reduce((n,i)=>n+(i.penalties||[]).reduce((m,x)=>m+x.amount,0),0);
   const penalty=ipl?fee(main)+fee(pending.parts):0;
-  const issuedTotal=main.length&&!all?(ipl?penalty+mainAmounts.IPL+mainAmounts.SF-mainAmounts.credit-sfCredit:
+  const issuedTotal=scope==='ot'?billedServices:main.length&&!all?(ipl?penalty+mainAmounts.IPL+mainAmounts.SF-mainAmounts.credit-sfCredit:
     mainAmounts.electricity+mainAmounts.water+mainAmounts.tax+mainAmounts.fixed+mainAmounts.pju):sumOf(issued,'total');
   return {lot:u.lot,period,recipient:[...new Set(names)].filter(Boolean).join(' + '),owner:u.name,strHold:pendingSTR,
     ...mainAmounts,...(penalty?{penalty}:{}),...(sfCredit?{sfCredit}:{}),...(all?{}:{scope}),
-    services:servicesState?chargeTotal(charges)+sumOf(services,'total'):null,
+    services:servicesState?chargeTotal(charges)+billedServices:null,
     total:state==='Siap'||issued.length?issuedTotal+issueTotal:null,issueTotal,issuedTotal:issued.length?issuedTotal:null,
     invoices:issued.map(i=>i.id),charges:toIssue,...pending,due:b.due,
     state:pendingSTR?'Rekonsiliasi STR':state,status:pendingSTR?'Rekonsiliasi STR':status,mainReady,servicesReady,
@@ -954,7 +957,9 @@ export function undoDraft(db,period,lots,reason,actor,options) {
   return rows;
 }
 export function postDraft(db,period,lots,actor,options) {
-  const range=batchRange(period,options);
+  return finalizeDraft(db,period,lots,actor,batchRange(period,options),false);
+}
+function finalizeDraft(db,period,lots,actor,range,routine) {
   const byLot=billingByLot(db);
   const drafts=selectedDrafts(db,period,lots,actor,range,byLot);
   // Recompute all selected units and months before any invoice, audit event or balance change.
@@ -963,7 +968,14 @@ export function postDraft(db,period,lots,actor,options) {
     if(row.state!=='Siap'||changed(drafts[i],row)) throw Error('Draf '+row.lot+' berubah. Lakukan Undo Generate, tinjau dan Generate ulang.');
   }
   if(!Number.isSafeInteger(sumOf(rows,'issueTotal'))) throw Error('Nilai tagihan melampaui batas Rupiah.');
-  const saved=issueRows(db,rows,actor);
+  if(routine){
+    for(const [index,row] of rows.entries()){
+      includeEarlierServices(byLot.get(row.lot),row);
+      drafts[index].preview=structuredClone(row);
+    }
+    if(!Number.isSafeInteger(sumOf(rows,'issueTotal')))throw Error('Periksa nilai total tagihan.');
+  }
+  const saved=issueRows(db,rows,actor,routine);
   const postedAt=new Date().toISOString(), groups=new Map();
   for(const inv of saved){
     const key=inv.lot+'|'+inv.period;
@@ -978,11 +990,107 @@ export function postDraft(db,period,lots,actor,options) {
   }
   return saved;
 }
+
+// The service debtor is the owner. A tenant with the same name, or a change
+// of occupants during the month, still requires separate documents.
+const combineServices=row=>row.servicesReady&&row.parts.length===1&&
+  row.parts[0].kind==='Pemilik'&&row.parts[0].name===row.owner;
+function routineHold(db,row){
+  const {lot,period}=row;
+  if(row.invoices.length)return row.servicesReady?'Sudah terbit · proses layanan susulan di OT':
+    row.mainReady||row.state!=='Terbit'?'Sebagian terbit · periksa rincian':'Sudah terbit';
+  if(row.state!=='Siap'||!row.mainReady)return row.status;
+  if(!row.owner)return 'Lengkapi pemilik';
+  if(row.charges.length&&db.ownership.some(x=>x.lot===lot&&x.end>=period+'-01'))return 'Periksa pemilik untuk layanan periode ini';
+  if(db.orders.some(w=>w.lot===lot&&w.awaitingConfirmation&&dateKey(w.closing?.closeDate).startsWith(period)&&
+    w.lines.some(l=>!l.removed&&!l.waived&&isBillable(w,l))))return 'WO berbiaya menunggu konfirmasi TR';
+  if(db.approvals.some(a=>a.lot===lot&&a.status==='Menunggu'&&(
+    a.action==='charge-void'&&a.payload?.period===period||
+    a.action==='credit-save'&&a.payload?.start<=period&&a.payload?.end>=period||
+    a.action==='credit-void'&&[...row.creditRows,...row.sfCreditRows||[]].includes(a.target)||
+    ['break-save','verify-str'].includes(a.action))))return 'Koreksi menunggu GM';
+  if(!Number.isSafeInteger(row.issueTotal)||row.issueTotal<0||
+    [...row.parts,...row.charges].some(r=>!Number.isSafeInteger(r.total)||r.total<0))return 'Periksa nilai tagihan';
+  return '';
+}
+// A late service can follow the original owner into the next open run. Never move
+// invoices or modify a prior posting. Preserve the source cycle on every charge.
+export function earlierServices(db,lot,period,owner){
+  const periods=new Set(), billed=new Set(), eligible=[], review=[];
+  for(const i of db.invoices)if(i.lot===lot&&!i.voided)for(const c of i.charges||[])billed.add(c.id);
+  for(const c of db.charges)if(c.lot===lot&&!c.voided&&c.period<period&&!billed.has(c.id))periods.add(c.period);
+  for(const w of db.orders)if(w.lot===lot&&w.closing&&!w.awaitingConfirmation){
+    const p=dateKey(w.closing.closeDate).slice(0,7);
+    if(p&&p<period&&w.lines.some(l=>!l.removed&&!l.waived&&isBillable(w,l)&&!billed.has(w.id+'-'+l.id)))periods.add(p);
+  }
+  for(const c of db.contracts)if(c.lot===lot&&!c.voided){
+    const last=Math.min(monthIndex(c.end.slice(0,7)),monthIndex(period)-1);
+    for(let n=monthIndex(c.start.slice(0,7));n<=last;n++){
+      const p=Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0');
+      if(!billed.has(c.id+'|'+p)&&!c.waived?.[p])periods.add(p);
+    }
+  }
+  for(const p of [...periods].sort()){
+    const unbilled=chargeRows(db,p,lot).filter(c=>c.status==='Belum ditagih');
+    if(!unbilled.length)continue;
+    const known=db.people.some(x=>x.lot===lot&&x.kind==='Pemilik'&&x.name===owner&&!x.inactive&&
+       x.start<=p+'-01'&&(!x.end||x.end>=monthBounds(period).end))||
+       db.invoices.some(i=>i.lot===lot&&!i.voided&&i.period===p&&i.recipient===owner&&(i.party||'Pemilik')==='Pemilik');
+    const changed=db.ownership.some(x=>x.lot===lot&&x.end>=p+'-01');
+    const hold=closure(db,p)?'Buku ditutup':!known||changed?'Periksa pemilik':
+      db.drafts.some(x=>x.lot===lot&&!x.voided&&!x.postedAt&&x.period===p&&(!x.scope||['ot','all'].includes(x.scope)))?'Draf aktif':
+      db.approvals.some(a=>a.lot===lot&&a.status==='Menunggu'&&a.payload?.period===p)?'Menunggu GM':
+      strHold(db,lot,p)?'Rekonsiliasi STR':'';
+    if(hold)review.push({period:p,count:unbilled.length,reason:hold});
+    else for(const c of unbilled)eligible.push({...c,label:c.label+' · '+periodLabel(p)});
+  }
+  return {eligible,review};
+}
+function includeEarlierServices(db,row){
+  const {eligible,review}=earlierServices(db,row.lot,row.period,row.owner);
+  if(review.length)row.reviewEarlier=review;
+  if(!eligible.length||!row.mainReady||row.invoices.length||row.state!=='Siap')return;
+  const extra=chargeTotal(eligible);
+  row.charges=[...row.charges,...eligible];
+  row.servicesReady=true;
+  row.services=(row.services||0)+extra;
+  row.issueTotal+=extra;
+  row.total+=extra;
+}
+export function routinePreview(db,lot,period){
+  const row=billingPreview(db,lot,period);
+  includeEarlierServices(db,row);
+  const reason=routineHold(db,row),combined=combineServices(row);
+  const invoiceCount=reason?row.invoices.length:row.parts.length+Number(row.servicesReady&&!combined);
+  return {...row,ready:!reason,reason,combined:!reason&&combined,invoiceCount,multiple:invoiceCount>1};
+}
+
+// Stage the newly generated drafts, payments against prepaid balances and audit
+// events together. A failed batch never leaves a partial run or stranded draft.
+export function issueRoutine(db,period,lots,actor,role){
+  if(!['fin','master'].includes(role))throw Error('Hanya Finance atau GM dapat menerbitkan tagihan.');
+  assertOpen(db,period);
+  const selected=batchLots(db,period,lots,actor);
+  if(selected.length!==lots.length)throw Error('Unit dipilih lebih dari satu kali.');
+  const byLot=billingByLot(db);
+  for(const lot of selected){
+    const row=routinePreview(byLot.get(lot),lot,period);
+    if(!row.ready)throw Error(lot+' · '+row.reason);
+  }
+  const stage={...db,drafts:[...db.drafts],invoices:[...db.invoices],credits:db.credits.map(c=>({...c})),audit:[]};
+  const drafts=generateDraft(stage,period,selected,actor);
+  const bills=finalizeDraft(stage,period,selected,actor,batchRange(period),true);
+  for(const [i,c] of stage.credits.entries())db.credits[i].balance=c.balance;
+  db.drafts.push(...drafts);
+  db.invoices.push(...bills);
+  db.audit.push(...stage.audit);
+  return bills;
+}
 // Direct issuance is retained for the historical practice fixtures only.
 export function issueMonth(db,period,lots,actor) {
   return issueRows(db,readyRows(db,period,lots,actor),actor);
 }
-function issueRows(db,rows,actor) {
+function issueRows(db,rows,actor,routine=false) {
   const saved=[], next=sequence(db.invoices);
   const issue=(kind,bill)=>{
     const inv={...bill,kind,id:next(kind+'-'+bill.period.replace('-','')),issuer:actor,issuedAt:new Date().toISOString()};
@@ -992,16 +1100,20 @@ function issueRows(db,rows,actor) {
     return inv;
   };
   for(const row of rows){
-    const common={lot:row.lot,period:row.period,due:row.due,paid:0,credited:0};
+    const common={lot:row.lot,period:row.period,due:row.due,paid:0,credited:0,...(routine?{routine:true}:{})};
+    const merge=routine&&combineServices(row);
+    const charges=row.charges.map(({status,invoice,voided,...c})=>c);
     if(row.mainReady){
       const group=row.parts.map(({name,kind:party,...part})=>{
         const creditUse=useBalances(db,row,part);
-        return issue('MC',{...common,scope:row.scope||'all',recipient:name,party,...part,creditUse,charges:[],rates:row.rates,area:row.area,tariffs:row.tariffs,reading:row.reading});
+        return issue('MC',{...common,scope:row.scope||'all',recipient:name,party,...part,creditUse,
+          charges:merge?charges:[],total:part.total+(merge?chargeTotal(charges):0),
+          rates:row.rates,area:row.area,tariffs:row.tariffs,reading:row.reading});
       });
       if(group.length>1) for(const inv of group) inv.split=group.map(i=>i.id);
     }
-    if(row.servicesReady) issue('OT',{...common,scope:'ot',recipient:row.owner,IPL:0,SF:0,credit:0,electricity:0,water:0,tax:0,fixed:0,pju:0,
-      charges:row.charges.map(({status,invoice,voided,...c})=>c),total:chargeTotal(row.charges)});
+    if(row.servicesReady&&!merge) issue('OT',{...common,scope:'ot',recipient:row.owner,...(routine?{party:'Pemilik'}:{}),
+      IPL:0,SF:0,credit:0,electricity:0,water:0,tax:0,fixed:0,pju:0,charges,total:chargeTotal(charges)});
   }
   return saved;
 }

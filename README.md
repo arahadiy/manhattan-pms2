@@ -1,6 +1,27 @@
-# Manhattan PMS v2.6.0
+# Manhattan PMS v2.7.0
 
-## Mulai sebagai Finance
+## Latihan bulanan
+
+Pilih **Latihan bulanan Q7A** lalu **Buka tagihan Q7A**. Bulan lalu sudah lunas. Periksa IPL, listrik, PPJU, air, kebersihan dan dua galon. WO lampu balkon masih berjalan sehingga belum ditagih.
+
+1. Pilih **Terbitkan invoice** atau **Terbitkan & cetak**. Mencetak tidak mengubah status kirim.
+2. Pilih **Simulasikan pengiriman**. Buka **Lihat sebagai TR** untuk memeriksa pengiriman, penghuni, pekerjaan dan sisa tagihan.
+3. Pilih **Kembali ke Finance**, lalu **Simulasikan lunas** untuk mencocokkan satu transfer contoh. Lihat kuitansi dan cek saldo nol sebagai TR.
+4. Di **Semua unit** periksa total dan terbitkan sisa unit siap sekaligus. **Latihan lanjutan** dari halaman masuk tetap tersedia untuk kasus di luar rutinitas.
+
+Tanggal tagihan latihan mengikuti tanggal hari ini atau tanggal 10, mana yang lebih awal, agar pembayaran normal tetap tepat waktu. Kasus Engineering mengikuti tanggal aktual. Data latihan hanya tersimpan di tab latihan.
+
+## Penagihan rutin
+
+- **Finance → Tagihan bulanan** menghitung biaya otomatis per unit. Jika penanggung sama, layanan tercatat, paket aktif dan WO berbayar yang selesai serta dikonfirmasi ikut dalam satu invoice. Layanan lama yang belum ditagih dari periode terbuka dapat ikut bila pemilik terverifikasi. Bila ada masalah, periksa bulan asal.
+- Tinjau unit dengan pergantian penghuni atau penanggung terpisah satu per satu. Konfirmasi massal hanya berlaku untuk unit siap yang tampil sesuai filter. Periksa nominal sebelum menerbitkan. Invoice yang terbit dapat dicetak ulang.
+- Saldo terdahulu yang memenuhi syarat ditampilkan saat terbit untuk penanggung yang sama. Piutang tetap ada di invoice asal. Pakai **Rekonsiliasi bank** untuk satu pembayaran atas beberapa tagihan.
+- Kirim di luar aplikasi, lalu pilih **Catat pengiriman** dan cantumkan referensi bukti kirim. Status ini berdasarkan konfirmasi petugas. Hanya Master dapat mengoreksi catatan kirim dengan alasan. Situs demo hanya untuk data fiktif.
+- **Cocokkan & lunasi** tersedia jika satu mutasi impor memiliki keterangan persis nomor invoice, jumlahnya sama dengan sisa tagihan dan alokasi ke invoice itu valid. Periksa mutasi dahulu. **Catat pelunasan** dipakai untuk pembayaran yang belum diimpor.
+- Di Home TR, ketik unit atau nama terdaftar. Pilih hasil untuk melihat penghuni, keluhan, pekerjaan, riwayat pembayaran, pengiriman serta tindak lanjut. Gunakan **Tanya Finance** untuk menghubungkan pertanyaan ke invoice yang sesuai. Di perangkat berbeda gunakan ruang bersama yang sama di luar latihan.
+
+## Penagihan khusus dan laporan
+
 
 1. Buka **Ringkasan Finance** untuk melihat tagihan, transfer, tunggakan, penerimaan, pengajuan ke GM dan tutup buku. Di Home, pilih unit siap tagih atau periksa meter dan STR terlebih dahulu.
 2. Pilih **Denda & invoice → Lihat contoh invoice** untuk melihat format cetak. Untuk menerbitkan, pilih unit dan periode, tekan **Generate**, periksa satu draf, lalu **Terbitkan & cetak**. Gunakan kertas Letter dan matikan header serta footer browser. Jika dialog cetak dibatalkan, invoice tetap terbit. Gunakan **Daftar Invoice → Cetak Invoice** untuk salinan.
@@ -20,12 +41,12 @@
 4. Pilih **Eskalasi ke GM** jika perlu arahan. Master membuka **Menunggu GM** dan memilih **Beri arahan GM**. Arahan tidak mengubah saldo. Koreksi keuangan memerlukan pengajuan Finance dan persetujuan GM tersendiri.
 5. Setelah petugas melaporkan hasil, TR membuka **Konfirmasi penghuni**. Hubungi penghuni dan catat tanggapan. Jika masalah berlanjut, kembalikan ke petugas dengan nomor yang sama. Jika penghuni belum menjawab, catat upaya menghubungi dan biarkan terbuka.
 
-**Latihan keberatan tagihan**. Pilih **Mulai latihan Q7A** lalu **Coba keberatan tagihan**. Simpan contoh dengan invoice fiktif. Buka **Panduan Latihan**, ganti ke **Finance**, buka keberatan dan laporkan hasil. Kembali sebagai TR untuk konfirmasi. Untuk menguji eskalasi, gunakan **Master** dalam latihan yang sama. Data latihan hanya di tab itu. Untuk pengujian bersama di beberapa perangkat, gunakan **Sinkronisasi** dan kode ruang yang sama di luar mode latihan.
+**Latihan keberatan tagihan**. Pilih **Latihan lanjutan · keluhan dan koreksi** lalu **Coba keberatan tagihan**. Simpan contoh dengan invoice fiktif. Buka **Panduan Latihan**, ganti ke **Finance**, buka keberatan dan laporkan hasil. Kembali sebagai TR untuk konfirmasi. Untuk menguji eskalasi, gunakan **Master** dalam latihan yang sama. Data latihan hanya di tab itu. Untuk pengujian bersama di beberapa perangkat, gunakan **Sinkronisasi** dan kode ruang yang sama di luar mode latihan.
 
 Alur WO manual sebelumnya tetap tersedia di Customer Services. Semua permintaan tampil bersama di **Permintaan penghuni**. Muat ulang seluruh tab lama saat berganti versi.
 
 
-Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu kembali ke CS untuk konfirmasi penghuni sebelum melanjutkan ke Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
+Pilih **Latihan lanjutan · keluhan dan koreksi**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu kembali ke CS untuk konfirmasi penghuni sebelum melanjutkan ke Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
 
 - **Finance** dapat menerbitkan IPL/SF untuk 1–12 bulan per unit tanpa menunggu meter. Pilih **Generate Invoice WE** untuk air dan listrik. Opsi **Gabungan** tetap tersedia untuk satu bulan. Layanan dapat diproses melalui pilihan **OT**. Hindari data asli di situs publik ini.
 - **Daftar Draf** membuka kembali jenis dan rentang asli. Satu bulan menghasilkan satu tagihan per penerima dan kelompok biaya. Sistem menolak komponen yang sudah terbit. Jika data berubah, tarik draf dengan **Undo Generate** lalu periksa dan buat ulang.
@@ -87,7 +108,7 @@ Buka **http://127.0.0.1:4173/** dan pilih **Customer Service (TR)**, **Engineeri
 
 ## Mode Latihan
 
-- Masuk sebagai salah satu peran demo, lalu pilih **Mode Latihan**. Panduan berisi kasus untuk Tenant Relations, Engineering, Finance, Housekeeping, dan Master.
+- Masuk sebagai salah satu peran demo, lalu pilih **Latihan lanjutan**. Panduan berisi kasus untuk Tenant Relations, Engineering, Finance, Housekeeping, dan Master.
 - Gunakan **Buka** pada langkah untuk masuk ke layar kerja dengan pencarian dan periode yang sesuai. Ganti peran melalui panduan untuk mengikuti satu kasus lintas departemen.
 - Data latihan fiktif tersimpan dalam tab browser. Perubahan latihan tidak disinkronkan ke ruang demo biasa. **Acak Ulang** mengganti kasus dan progres. **Keluar Mode Latihan** menghapus latihan di tab tersebut.
 - Housekeeping tersedia sebagai peran khusus latihan. Alurnya mencakup kontrak dan paket dalam aplikasi.

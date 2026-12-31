@@ -35,7 +35,7 @@ try{
   await action('login-cs');
   assert.equal(await page.locator('[data-action="login-hk"]').count(),0);
   const normal=await readRegular();
-  await action('practice-enter');
+  await action('advanced-enter');
   const first=await state(), cases=first.practice.cases;
   await page.getByRole('heading',{name:'Tenant Relations / Customer Service'}).waitFor();
   if(process.env.PMS2_CAPTURE) await page.screenshot({path:process.env.PMS2_CAPTURE+'/practice-desktop.png'});

@@ -31,7 +31,7 @@ test('Lot Master is closed to Finance and Engineering, and home search follows t
     assert.deepEqual(['cs','eng','fin','master'].filter(role=>canOpen(role,screen)),['cs','master'],screen);
   }
   for(const role of ['cs','eng','fin','master']) assert.ok(canOpen(role,unitScreen(role)),role);
-  assert.equal(unitScreen('fin'),'ipl');
+  assert.equal(unitScreen('fin'),'monthly');
   assert.equal(unitScreen('eng'),'meters');
 });
 

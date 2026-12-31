@@ -168,7 +168,7 @@ function linkedGuide(db,role) {
   const repair=wo?.lines.find(l=>!l.removed&&!l.waived&&d.isBillable(wo,l)&&l.code==='SIM-WASTAFEL');
   const sequence=closed?d.dateKey(closed.closeDate).slice(0,7):period;
   const charge=closed&&repair&&o.chargeRows(db,sequence,lot).find(r=>r.id===wo.id+'-'+repair.id&&!r.voided);
-  const bill=charge&&db.invoices.find(i=>i.kind==='OT'&&!i.voided&&i.lot===lot&&i.id===charge.invoice);
+  const bill=charge&&db.invoices.find(i=>!i.voided&&i.lot===lot&&i.id===charge.invoice&&i.charges?.some(c=>c.id===charge.id));
   const paid=bill&&db.payments.some(p=>!p.voided&&p.invoice===bill.id);
   const preview=charge&&!bill?o.billingPreview(db,lot,sequence):null;
   const waiting=!wo?'Di Panduan Latihan, pilih Customer Service. Teruskan '+tr.id+' ke Engineering dan buat WO.':
