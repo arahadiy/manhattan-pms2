@@ -1,3 +1,4 @@
+import {handoverButtons} from './handover.mjs';
 import {dateKey,dateJakarta,money,statuses} from './domain.mjs';
 import {activePerson,dateLabel,periodLabel,handoverChecks,documentLabel,statusLabel} from './operations.mjs';
 
@@ -73,7 +74,7 @@ export function setupHandover(screens) {
   }
   add('handover-report',['print-handover-report','Cetak Laporan','▧']);
 }
-export function handleHandover(action,r,{E,detail,modal,filtered,showPrint,role}) {
+export function handleHandover(action,r,{E,detail,modal,filtered,showPrint,role,screen='str'}) {
   const print=(title,html)=>{
     const sheet=document.querySelector('#print-sheet');
     sheet.innerHTML='<header><h1>Manhattan Condominium Medan</h1><p>SIMULASI · '+E(dateJakarta())+'</p></header><h2>'+E(title)+'</h2>'+html;
@@ -93,7 +94,8 @@ export function handleHandover(action,r,{E,detail,modal,filtered,showPrint,role}
     detail('Riwayat undangan',r.invitations.map(dateLabel).join(' · '))+detail('Kelengkapan',r.checks.join(', '))+
     detail('Kunci',a.keys)+detail('Sidik jari',statusLabel(a.fingerprint))+detail('Wajah',statusLabel(a.face))+detail('Interkom',a.intercom)+detail('ID Provider',a.providerId)+
     (role==='eng'?'':detail('Tgl bayar IPL/SF',dateLabel(a.paidDate))+detail('Bulan mulai',periodLabel(a.paidPeriod))+detail('Bulan dibayar',a.advanceMonths)+detail('Bulan berikutnya',a.nextMonths));
-  if(action==='handover-view')return modal('Rincian serah terima · '+r.lot,summary);
+  if(action==='handover-view')return modal('Rincian serah terima · '+r.lot,
+    (['cs','master'].includes(role)?'<div class="wide str-actions">'+handoverButtons(screen,r,role,E)+'</div>':'')+summary);
   if(action==='print-invite'){
     if(!r.invitations.length) throw Error('Catat tanggal undangan terlebih dahulu.');
     return print('Undangan serah terima ke-'+r.invitations.length,'<p>Yth. '+E(r.name||'Pemilik unit '+r.lot)+'</p><p>Kami mengundang Bapak/Ibu untuk serah terima unit '+E(r.lot)+' di Manhattan Condominium Medan pada '+E(dateLabel(r.invitations.at(-1)))+'. Mohon menghubungi Customer Service untuk konfirmasi kehadiran.</p><p>Manajemen Manhattan Condominium Medan</p>');

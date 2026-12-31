@@ -200,6 +200,7 @@ export function unitProfile(db,lot,role,E,period=currentPeriod()){
     '<p>Pemilik · <strong>'+E(unit.name||'Belum tercatat')+'</strong></p>'+
     '<p>PPJB '+E(documentLabel(unit,'ppjb'))+' · AJB '+E(documentLabel(unit,'ajb'))+'</p></div>'+
     (role==='cs'?'<button type="button" data-bon="new" data-key="'+E(unit.lot)+'">Catat bon</button>':'')+
+    '<button type="button" data-str-action="'+(unit.str?'edit-handover':'finish-handover')+'" data-str-lot="'+E(unit.lot)+'">'+(unit.str?'Ubah STR':'Proses STR')+'</button>'+
     '<button type="button" data-unit-manage="'+E(unit.lot)+'">Kelola unit</button><button type="button" class="primary" data-unit-intake="'+E(unit.lot)+'">Catat permintaan</button></div>'+
     '<div class="unit-jump"><a href="#unit-requests">Permintaan dan WO</a><a href="#unit-billing">Tagihan dan pengiriman</a></div>'+
     '<div class="unit-layout"><div>'+residents(local,unit,day,E)+work(local,role,day,E)+'</div>'+

@@ -61,7 +61,7 @@ export function roomClient(send=(...args)=>fetch(...args)){
  async function request(code,action,data,revision){
   const response=await send('/api/demo-room',{
    method:action==='head'?'GET':action==='pages'?'POST':'PUT',
-   cache:'no-store',headers:{Authorization:'Bearer '+code,'X-PMS-Action':action,'X-PMS-Workflow':'7',
+   cache:'no-store',headers:{Authorization:'Bearer '+code,'X-PMS-Action':action,'X-PMS-Workflow':'8',
      ...(revision?{'X-PMS-Revision':String(revision)}:{}),...(data?{'Content-Type':'application/json'}:{})},
    ...(data?{body:JSON.stringify(data)}:{})
   });

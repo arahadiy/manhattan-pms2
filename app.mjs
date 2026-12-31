@@ -1,3 +1,4 @@
+import {handoverScreens,handoverActions,handoverButtons} from './handover.mjs';
 import {enableReports,usesReports,submitDepartment,departmentStatus} from './readiness.mjs';
 import {startBuildingOptions,buildingRoles,practiceOverview,submissionPanel,submitDialog} from './readiness-ui.mjs';
 import {createBuildingPractice} from './building-practice.mjs';
@@ -39,7 +40,7 @@ setupReadOnly(operationsScreens,periodScreens);
 let batch={scope:'all',months:1};
 const checkedLots=new Set();
 const billingScreen=()=>screen==='ipl'||screen==='we';
-let focusQueue='', tower='', strFrom='', strTo='';
+let unitScope='building',focusQueue='', tower='', strFrom='', strTo='';
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 import {readLocal,writeLocal,subscribeLocal} from './local-store.mjs';
@@ -124,7 +125,7 @@ function shell(content) {
     <button type="button" class="menu-trigger" data-screen="cases"${screen==='cases'?' aria-current="page"':''}>Permintaan penghuni</button>
     ${group('Finance',financePages)}${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group('Serah Terima Unit',[...handoverCs,...handoverEng])}
     ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.10.0</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('building-enter','Latihan 308 unit','')+btn('practice-enter','Latihan Q7A','')+btn('advanced-enter','Lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.10.0 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.11.0</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('building-enter','Latihan 308 unit','')+btn('practice-enter','Latihan Q7A','')+btn('advanced-enter','Lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.11.0 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
 const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
@@ -200,8 +201,21 @@ const sourceColumns = () => {
 const leading = {open:['No. Unit','Status','Aksi','No. Complain','No. WO'],done:['No. Unit','Status','No. Complain','No. WO'],
   wo:['No. Unit','Status','No. WO','Petugas','Item & Service','Departemen'],closed:['No. Unit','Status','No. WO'],report:['No. Unit','Status','No. WO']};
 const actionColumn = {label:'Aksi',value:()=>'',html:r=>rowActionButtons(r),actions:true};
+const handoverGrid=()=>handoverScreens.includes(screen);
 const columns = () => {
   const all=[...(inlineActions()?[actionColumn]:[]),...sourceColumns()];
+  if(handoverGrid()){
+    const number=all.findIndex(c=>c.label==='No. Unit');
+    all[number]={...all[number],html:r=>'<button class="str-lot" type="button" data-str-action="handover-view" data-str-lot="'+E(r.lot)+'" aria-label="Rincian unit '+E(r.lot)+'">'+E(r.lot)+'</button>'};
+    const status=all.findIndex(c=>c.label==='Status');
+    all[status]={...all[status],html:r=>'<span class="str-status'+(r.str?' complete':'')+'">'+(r.str?'Sudah STR':'Menunggu')+'</span>'};
+    all.unshift({label:'Tindakan',value:()=>'',actions:true,html:r=>'<div class="str-actions">'+handoverButtons(screen,r,user.role,E)+'</div>'});
+    // Keep the working list short. Full detail stays in Rincian, reports and CSV.
+    if(screen==='str'){
+      const order=['No. Unit','Status','Tindakan','Pemilik','Checklist','Tgl STR','Undangan','PPJB','AJB'];
+      return order.map(label=>all.find(c=>c.label===label)).filter(Boolean);
+    }
+  }
   if(billingScreen()&&allows('issue-month')){
     const unitIndex=all.findIndex(c=>c.label==='No. Unit');
     all[unitIndex]={...all[unitIndex],html:r=>'<span class="lot-mark"><input type="checkbox" data-pick-lot="'+E(r.lot)+'" aria-label="Pilih '+E(r.lot)+'" '+(checkedLots.has(r.lot)?'checked ':'')+(!r.draftId&&r.state!=='Siap'?'disabled ':'')+'>'+E(r.lot)+'</span>'};
@@ -227,24 +241,42 @@ const screenIntro = {
   done:'Riwayat laporan WO selesai. Sejak v2.5.3, laporan penghuni memerlukan konfirmasi TR setelah pekerjaan selesai.',wo:'Kelola WO eksternal dan internal hingga selesai.',
   closed:'Cari WO yang sudah ditutup berdasarkan tahun penutupan.',report:'Tampilkan WO berdasarkan tanggal pembuatan dan unduh sebagai CSV.',
 };
+const unitLists=()=>handoverGrid()||screen==='lot-master';
+function unitScopeControl(){
+  if(!unitLists()||focusQueue)return '';
+  const choices=[['building','Queen & Prince'],['done','Sudah STR'],['open','Belum STR']];
+  if(db.units.some(u=>!u.tower))choices.push(['sample','Contoh lama']);
+  return '<label class="unit-scope">Daftar<select id="unit-scope">'+choices.map(([key,label])=>
+    '<option value="'+key+'"'+(key===unitScope?' selected':'')+'>'+label+'</option>').join('')+'</select></label>';
+}
+function inUnitScope(row){
+  if(!unitLists()||focusQueue)return true;
+  if(unitScope==='sample')return !row.tower;
+  return !!row.tower&&(unitScope==='building'||!!row.str===(unitScope==='done'));
+}
 function grid() {
-  const reportFilter = screen==='handover-report'?`<form class="report-filter" id="str-form"><label>Tower<select name="tower"><option value="">Semua</option>${['Queen','Prince'].map(t=>'<option '+(tower===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>${dateField('from','STR dari',operations.dateLabel(strFrom),false)}${dateField('until','STR sampai',operations.dateLabel(strTo),false)}<button class="button primary">Tampilkan</button></form>`:periodScreens.includes(screen) ? '<label>Periode <input id="screen-period" type="month" value="'+E(period)+'"></label>'+(billingScreen()?billingControls(screen,batch):'') : screen==='report' ? `<form class="report-filter" id="range-form">${dateField('from','Dari tanggal',from,false)}${dateField('until','Sampai tanggal',until,false)}<button class="button primary">Tampilkan</button></form>` : screen==='closed' ? `<form class="report-filter" id="year-form"><label>Tahun penutupan <select id="year" name="year">${[...new Set([tonight().slice(-4),year,...db.orders.flatMap(o=>o.closing?[o.closing.closeDate.slice(-4)]:[])])].sort().reverse().map(y=>`<option${y===year?' selected':''}>${E(y)}</option>`).join('')}</select></label><button class="button primary">Tampilkan</button></form>` : '';
+  const hint=handoverGrid()?(allows('unit-edit')?
+    ({str:'Cari unit atau pemilik. Pilih nomor unit untuk melihat rincian, atau langsung gunakan tombol di barisnya.',
+      'handover-report':'Pilih nomor unit untuk melihat rincian. Perubahan di sini juga berlaku di Serah Terima dan Lot Master.',
+      checklist:'Simpan checklist bertahap. Untuk unit yang sudah diserahterimakan, gunakan Ubah STR.'}[screen]||screenHints[screen]):
+    'Pilih nomor unit untuk melihat rincian serah terima.'):(screenIntro[screen]||screenHints[screen]||'');
+  const reportFilter = screen==='handover-report'?`<form class="report-filter" id="str-form"><label>Tower<select name="tower"><option value="">Semua</option>${['Queen','Prince'].map(t=>'<option '+(tower===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>${dateField('from','STR dari',operations.dateLabel(strFrom),false)}${dateField('until','STR sampai',operations.dateLabel(strTo),false)}<button class="button primary">Tampilkan</button></form>`:periodScreens.includes(screen) ? '<label>'+(screen==='lot-master'?'Periode tarif':'Periode')+' <input id="screen-period" type="month" value="'+E(period)+'"></label>'+(billingScreen()?billingControls(screen,batch):'') : screen==='report' ? `<form class="report-filter" id="range-form">${dateField('from','Dari tanggal',from,false)}${dateField('until','Sampai tanggal',until,false)}<button class="button primary">Tampilkan</button></form>` : screen==='closed' ? `<form class="report-filter" id="year-form"><label>Tahun penutupan <select id="year" name="year">${[...new Set([tonight().slice(-4),year,...db.orders.flatMap(o=>o.closing?[o.closing.closeDate.slice(-4)]:[])])].sort().reverse().map(y=>`<option${y===year?' selected':''}>${E(y)}</option>`).join('')}</select></label><button class="button primary">Tampilkan</button></form>` : '';
   const pager = pagerControls();
   const label = ['items','unit-rates','utility-rates'].includes(screen)?'MASTER DATA':screen==='hk-contracts'?'HOUSEKEEPING':
     tenancy.some(([id])=>id===screen)?'TENANCY MANAGEMENT':[...ar,...debtor].some(([id])=>id===screen)?'FINANCE':
     screen in operationsScreens?'SERAH TERIMA UNIT':'CUSTOMER SERVICES';
-  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${screenIntro[screen]||screenHints[screen]||''}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="Unit, nama, TR atau WO" value="${E(quick)}"></label>${reportFilter}${focusQueue?'<strong class="queue-label">'+E(queues(user.role)[focusQueue].title)+'</strong>':''}<button type="button" data-screen="${E(screen)}">Hapus filter</button><span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
+  return `<section class="panel"><div class="panel-title"><div><div class="section-kicker">${label}</div><h1>${titleFor[screen]}</h1><p>${hint}</p></div><span class="table-count" id="table-count"></span></div><div class="table-tools"><label>Cari <input type="search" id="smart-search" placeholder="${handoverGrid()?'Unit, tower atau pemilik':'Unit, nama, TR atau WO'}" value="${E(quick)}"></label>${unitScopeControl()}${reportFilter}${focusQueue?'<strong class="queue-label">'+E(queues(user.role)[focusQueue].title)+'</strong>':''}<button type="button" data-screen="${E(screen)}">Hapus filter</button><span class="scroll-hint">Geser tabel →</span></div><div class="inline-alert" id="message" role="status" hidden></div><div class="grid-scroll" tabindex="0" aria-label="Tabel ${titleFor[screen]}"><table class="data-grid${handoverGrid()?' str-grid':''}${screen==='str'?' str-work':''}"><thead><tr>${columns().map((c,i,all)=>`<th scope="col"${pinClass(c,i,all)}>${c.label}</th>`).join('')}</tr><tr class="filter-row">${columns().map((c,i,all)=>`<th${pinClass(c,i,all)}>${c.actions?'':`<input aria-label="Filter ${c.label}" data-filter="${i}" size="5" placeholder="Filter" value="${E(filters[i]??'')}">`}</th>`).join('')}</tr></thead><tbody id="rows"></tbody></table></div><div class="grid-footer"><div class="toolbar">${toolbar().map(([id,label,icon],i)=>btn(id,label,icon,i===0?'primary':'')).join('')}</div>${pager}</div></section>`;
 }
 const pagerControls=()=>`<div class="pager"><label>Baris <select id="size" aria-label="Ukuran halaman">${[10,25,50,100,150,250].map(n=>`<option${n===size?' selected':''}>${n}</option>`).join('')}</select></label><button type="button" data-action="first" aria-label="Halaman pertama">«</button><button type="button" data-action="prev" aria-label="Halaman sebelumnya">‹</button><span id="page-info"></span><button type="button" data-action="next" aria-label="Halaman berikutnya">›</button><button type="button" data-action="last" aria-label="Halaman terakhir">»</button></div>`;
 function filtered(){
   const focus=queues(user.role)[focusQueue], cols=columns();
-  return getRows().filter(r=>(!focus||focus.match(r))&&
+  return getRows().filter(r=>inUnitScope(r)&&(!focus||focus.match(r))&&
     (screen!=='handover-report'||((!tower||r.tower===tower)&&(!strFrom||r.strDate>=strFrom)&&(!strTo||r.strDate&&r.strDate<=strTo)))&&
     searchRow(r)&&cols.every((c,i)=>String(c.value(r)??'').toLowerCase().includes((filters[i]??'').toLowerCase())));
 }
 function searchRow(row) {
  if (!quick) return true;
- if (screen==='lot-master'||screen.startsWith('handover')) return operations.unitSearch(row,quick);
+ if (screen==='lot-master') return operations.unitSearch(row,quick);
  return caseSearch(row,columns(),db,quick);
 }
 const inlineActions=()=>screen==='open'&&allows('create-wo');
@@ -326,7 +358,7 @@ function render() {
     app.innerHTML='<main class="workspace"><section class="login-panel"><h1>Data belum dapat dibuka</h1><p role="alert">'+E(loadError)+'</p><p>Tidak ada data yang diganti. Periksa koneksi atau izin penyimpanan lalu coba lagi.</p>'+
       btn('retry-storage','Muat ulang','','primary')+(room?btn('open-device','Buka data perangkat'):'')+'</section></main>';return;
   }
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.10.0</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja.</p>${practiceMode?'':startBuildingOptions()}<div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.11.0</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja.</p>${practiceMode?'':startBuildingOptions()}<div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
   if(['cs','fin','master'].includes(user.role))syncCollections(db);
   const alert=message?'<p class="inline-alert" id="message" role="status" data-error="'+isError+'">'+E(message)+'</p>':'';
   if(['bons','readings'].includes(screen)&&canOpen(user.role,screen)){
@@ -354,7 +386,7 @@ function go(id,status,queue='',opts=null) {
   if(id==='monthly')monthView={lot:'',query:'',filter:usesReports(db)?'held':'all'};
   casesView={filter:id==='cases'&&queue?queue:'active',query:'',page:1};
   focusQueue=queues(user?.role)[queue]?.screen===id?queue:'';
-  tower=strFrom=strTo='';
+  unitScope='building';tower=strFrom=strTo='';
   checkedLots.clear();
   batch=opts||{scope:id==='we'?'we':id==='ipl'&&queue!=='ready'?'ipl':'all',months:1};
   screen=id; filters={}; quick=''; selected=''; message=''; page=1; practiceLot='';
@@ -550,7 +582,23 @@ async function finish(text) {
   if(['ipl','we'].includes(screen)&&(focusQueue||Object.values(filters).some(Boolean))&&/draft|draf|generate|post|rekonsiliasi|invoice terbit/i.test(text)){
     const lot=current()?.lot;focusQueue='';filters={};if(lot)quick=lot;page=1;
   }
-  dialog.close(); message=text;isError=false;render();
+  const keepList=handoverGrid()||screen==='lot-master';
+  const scroll=keepList&&document.querySelector('.grid-scroll');
+  const pos=scroll&&[scroll.scrollLeft,scroll.scrollTop];
+  const outside=keepList&&selected&&!filtered().some(r=>tableId(r)===selected);
+  dialog.close(); message=text+(outside?' Unit ini sekarang di luar filter.':'');isError=false;render();
+  if(pos){
+    const grid=document.querySelector('.grid-scroll');
+    grid.scrollLeft=pos[0];grid.scrollTop=pos[1];
+    const row=grid.querySelector('[aria-selected="true"]');
+    if(row){
+      const area=grid.getBoundingClientRect(),box=row.getBoundingClientRect();
+      const header=grid.querySelector('thead')?.offsetHeight||0;
+      if(box.top<area.top+header||box.bottom>area.bottom)
+        grid.scrollTop+=box.top-area.top-header;
+      row.focus({preventScroll:true});
+    }
+  }
 }
 async function refreshRoom(){
   if(loadError||practiceMode||persisting||loadingRoom||dialog.open||(!room&&pendingDevice<=revision))return;
@@ -1080,8 +1128,40 @@ function exportCsv(){
   const name=screen==='report'?'work-order-demo.csv':screen+'-demo.csv';
   download((practiceMode?'latihan-':'')+name,stringifyCSV(csvRows([...sourceColumns(),...(csvExtras[screen]||[])],filtered())));
 }
+function openHandoverAction(button){
+  if(!user||persisting||!canOpen(user.role,screen))return;
+  const {strAction:action,strLot:lot}=button.dataset;
+  const profile=screen==='unit'&&profileLot===lot;
+  if(!profile&&!handoverGrid())return;
+  const list=profile?operationsScreens.str.rows(db):filtered();
+  const record=list.find(r=>r.lot===lot);
+  if(!record||!allows(action))return;
+  const origin=profile?'str':screen;
+  if(action!=='handover-view'&&!handoverActions(origin,record,user.role).some(([a])=>action===a))return;
+  if(!profile){
+    selected=tableId(record);
+    app.querySelectorAll('tr[data-id]').forEach(el=>el.setAttribute('aria-selected',String(el.dataset.id===selected)));
+  }
+  try{
+    if(action==='handover-view')return handleHandover(action,record,{E,detail,modal,filtered,showPrint,role:user.role,screen});
+    return handleOperation(action,record,{db,period,screen,actor:user.name,role:user.role,finish,practiceLot,visibleRows:list});
+  }catch(err){
+    if(dialog.open){const el=dialog.querySelector('#form-error');el.textContent=err.message;el.hidden=false;}
+    else if(profile){message=err.message;isError=true;render();}
+    else inform(err.message,true);
+  }
+}
 const handleOperation = operationHandler({modal,input,dateField,select,options,textarea,lot,file,detail,field,E,today:tonight,dialog,
- focusHandover:lot=>{if(['invite','str','checklist'].includes(screen)){filters={};quick=selected=lot;page=1;focusQueue='';}},
+ focusHandover:lot=>{
+   if(!handoverGrid()&&screen!=='lot-master')return;
+   if(!focusQueue){
+     const historical=!operations.lotOf(db,lot).tower;
+     if(historical!==(unitScope==='sample'))unitScope=historical?'sample':'building';
+   }
+   const index=filtered().findIndex(r=>r.lot===lot);
+   selected=lot;
+   if(index>=0)page=1+Math.floor(index/size);
+ },
  openDraft:r=>{const opts=draftOpts(r);period=r.period;go(opts.scope==='we'?'we':'ipl','','',opts);quick=selected=r.lot;render();},
  model:operations,currency:d.money,download,printInvoice,showPrint,
  openInvoice:i=>{dialog.close();period=i.period;go('debtor');quick=i.id;selected=i.id;render();},replaceState:v=>{db=v;}});
@@ -1095,6 +1175,8 @@ app.addEventListener('click', async e=>{
   }
   if(persisting)return;
   if(e.target.closest('[data-pick-lot]'))return;
+  const strBtn=e.target.closest('[data-str-action]');
+  if(strBtn)return openHandoverAction(strBtn);
   const start=e.target.closest('[data-building-start]');
   if(start&&!practiceMode)return chooseBuilding(start.dataset.buildingStart);
   const teamJump=e.target.closest('[data-building-role]');
@@ -1117,7 +1199,7 @@ app.addEventListener('click', async e=>{
     const b=unitBtn.dataset;
     if(b.unitOpen)return openProfile(b.unitOpen);
     if(b.unitManage){
-      go('lot-master');quick=selected=b.unitManage;render();return;
+      go('lot-master');quick=selected=b.unitManage;if(!operations.lotOf(db,selected).tower)unitScope='sample';render();return;
     }
     if(b.unitCase)return viewCase(b.unitCase);
     if(b.unitWo)return openLinkedWO(b.unitWo);
@@ -1252,7 +1334,7 @@ app.addEventListener('click', async e=>{
     try {
       if(action==='enquiry-detail'||action==='utility-detail')return readOnlyDetail(screen,current(),{modal,detail,E});
       if(['handover-view','print-handover','print-invite','print-handover-report'].includes(action))
-        return handleHandover(action,current(),{E,detail,modal,filtered,showPrint,role:user.role});
+        return handleHandover(action,current(),{E,detail,modal,filtered,showPrint,role:user.role,screen});
       const visibleRows=filtered();
       const active=current();
       if(action==='view-month'&&!active){
@@ -1311,6 +1393,11 @@ function selectRow(row){
   document.querySelector('#message').hidden=true;
 }
 app.addEventListener('keydown',e=>{
+  if(e.target.id==='smart-search'&&e.key==='Enter'&&handoverGrid()){
+    e.preventDefault();
+    if(filtered().length===1)app.querySelector('.str-actions button')?.click();
+    return;
+  }
   if(e.key==='Enter'&&e.target.id==='unit-find'){e.preventDefault();return searchProfile();}
   if(e.target.matches('[data-id]')&&['Enter',' '].includes(e.key)){e.preventDefault();selectRow(e.target);}
   if(e.key==='Escape')app.querySelectorAll('.menu-group > .menu-trigger').forEach(b=>b.setAttribute('aria-expanded','false'));
@@ -1343,6 +1430,11 @@ app.addEventListener('input',e=>{
   if(e.target.hasAttribute('data-filter')){checkedLots.clear();filters[e.target.dataset.filter]=e.target.value;page=1;rows();}
 });
 app.addEventListener('change',e=>{
+  if(e.target.id==='unit-scope'&&unitLists()){
+    unitScope=e.target.value;page=1;selected=message='';
+    if(screen==='handover-report'&&unitScope==='sample')tower='';
+    render();return;
+  }
   if(screen==='bons'&&['bon-month','bon-state'].includes(e.target.id))return dispatchFinance({bon:'filter'});
   if(e.target.id==='month-filter'&&screen==='monthly'){
     monthView.filter=e.target.value;return refreshList(db,period,E,monthView);
@@ -1394,6 +1486,8 @@ app.addEventListener('submit',e=>{
 dialog.addEventListener('cancel',e=>{if(dialog.querySelector('[aria-busy=true]'))e.preventDefault();});
 dialog.addEventListener('click', async e=>{
   if(dialog.querySelector('[aria-busy=true]'))return;
+  const strBtn=e.target.closest('[data-str-action]');
+  if(strBtn)return openHandoverAction(strBtn);
   const start=e.target.closest('[data-building-start]');
   if(start&&!practiceMode)return chooseBuilding(start.dataset.buildingStart);
   const remind=e.target.closest('[data-collect]');

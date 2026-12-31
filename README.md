@@ -1,4 +1,12 @@
-# Manhattan PMS v2.10.0
+# Manhattan PMS v2.11.0
+
+## Mengubah data dari Serah Terima Unit
+
+1. Masuk sebagai TR atau Master. Pilih **Serah Terima Unit → Serah Terima** dan cari unit atau pemilik. Daftar utama berisi 308 unit Queen dan Prince. Empat unit contoh terdahulu tetap tersedia di **Daftar → Contoh lama**.
+2. Pilih **Proses STR** pada unit yang belum diserahterimakan. Isi nama pemilik jika masih kosong, periksa tanggal dan centang BAST, Kunci, serta House Rule. Catatan IPL dan SF dapat dibuka bila ada prabayar. Untuk menyimpan checklist bertahap, gunakan **Checklist Unit**.
+3. Untuk unit yang sudah diserahterimakan, pilih **Ubah STR** dan tulis alasan koreksi. Pembayaran dan tanggal yang terkait dengan transaksi Finance tetap dilindungi. Nomor unit membuka rincian, termasuk petugas dan data akses.
+4. Pilih **Ubah unit** untuk memperbarui pemilik, NOP, kesiapan atau dokumen langsung di daftar. Hanya Master yang dapat mengubah luas. Pilih **Koreksi nama** untuk memperbaiki ejaan tanpa mengakhiri profil. Pilih **Pergantian pemilik** jika kepemilikan sungguh berpindah. Cantumkan alasan perubahan nama. Lihat catatan lama dan baru di **Riwayat Perubahan**.
+5. Dari **Home → Unit Sudah STR** tersedia tombol yang sama. Finance dan Engineering tetap dapat melihat rincian sesuai hak akses masing-masing.
 
 ## Pemeriksaan buku bon
 

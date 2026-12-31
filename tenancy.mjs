@@ -77,7 +77,66 @@ export function endResident(db,id,day,actor,reason) {
 }
 
 export function saveLot(db,input,actor) {
+  const unit=o.lotOf(db,input.lot);
+  if(unit.name&&!String(input.owner??'').trim()&&(unit.str||db.handover?.some(h=>h.lot===unit.lot&&h.complete)))
+    throw Error('Nama pemilik unit yang sudah STR tidak boleh dikosongkan.');
   const count=db.ownership.length;
   o.saveUnit(db,input,actor);
-  if(db.ownership.length>count) db.ownership[0].nextOwner=o.lotOf(db,input.lot).name;
+  if(db.ownership.length>count) db.ownership[0].nextOwner=unit.name;
+}
+
+function unitFields(u){
+  return {
+    Pemilik:u.name||'',NOP:u.nop||'',Kesiapan:u.status||o.unitStates[0],
+    'Luas net (m²)':String(u.area??''),'Luas gross (m²)':String(u.gross??''),
+    'Jaminan mulai':o.dateLabel(u.guaranteeStart),'Jaminan akhir':o.dateLabel(u.guaranteeEnd),
+    PPJB:o.documentLabel(u,'ppjb'),AJB:o.documentLabel(u,'ajb'),Sertifikat:o.statusLabel(u.certificate)
+  };
+}
+
+// Both entry points use the same manual form. An owner spelling correction must
+// preserve the original profile, whereas a transfer closes it through saveLot.
+export function saveUnitEdit(db,input,actor,role){
+  if(!['cs','master'].includes(role))throw Error('Hanya TR dan Master yang dapat mengubah unit.');
+  actor=String(actor??'').trim();
+  if(!actor||actor.length>500)throw Error('Isi nama petugas.');
+  const unit=o.lotOf(db,input.lot),before=unitFields(unit);
+  const owner=Object.hasOwn(input,'owner')?String(input.owner??'').trim():before.Pemilik;
+  if(before.Pemilik&&!owner)throw Error('Nama pemilik tidak boleh dikosongkan.');
+  const changedOwner=!!before.Pemilik&&owner!==before.Pemilik;
+  const reason=String(input.reason??'').trim();
+  if(changedOwner&&!['spelling','transfer'].includes(input.ownerAction))
+    throw Error('Pilih koreksi nama atau pergantian pemilik.');
+  if((changedOwner&&reason.length<5)||reason.length>500)
+    throw Error('Isi alasan perubahan sepanjang 5–500 karakter.');
+  const values={lot:unit.lot,owner,reason};
+  const keys=['nop','status','ppjbChecked','ppjbDate','ajbChecked','ajbDate','certificate','guaranteeStart','guaranteeEnd'];
+  if(role==='master') keys.push('area','gross');
+  for(const key of keys)if(Object.hasOwn(input,key))values[key]=input[key];
+  const spelling=changedOwner&&input.ownerAction==='spelling';
+  const at=new Date().toISOString();
+  const edit={...db,audit:[]};
+  if(spelling){
+    const profiles=db.people.filter(p=>p.lot===unit.lot&&p.kind==='Pemilik'&&!p.inactive);
+    if(profiles.some(p=>p.name!==unit.name)||profiles.length>1)
+      throw Error('Periksa profil pemilik aktif sebelum mengoreksi nama.');
+    // Validate all fields on a copy before changing the unit or its contacts.
+    const draft={...unit,name:owner};
+    o.saveUnit({units:[draft],audit:edit.audit},values,actor);
+    Object.assign(unit,draft);
+    const profile=profiles[0];
+    if(profile){
+      (profile.profileHistory??=[]).push({actor,at,reason,changes:[{key:'name',from:profile.name,to:owner}]});
+      profile.name=owner;
+    }
+  }else saveLot(edit,values,actor);
+  const after=unitFields(unit);
+  const changes=Object.keys(before).filter(k=>before[k]!==after[k]).map(label=>({label,from:before[label],to:after[label]}));
+  if(changes.length){
+    const event=spelling?'Koreksi nama pemilik':changedOwner?'Pergantian pemilik':'Ubah unit';
+    const entry={event,entity:unit.lot,actor,at,reason};
+    (unit.unitChanges??=[]).push({...entry,changes});
+    db.audit.push(entry);
+  }
+  return unit;
 }

@@ -60,7 +60,7 @@ test('loopback entry point serves app assets and initializes both role menus', a
     choose('login-eng');
     assert.match(app.innerHTML,/Tagihan Utilitas/);
     assert.doesNotMatch(app.innerHTML,/Debtor Account|Daftar Invoice|Persetujuan GM|Generate Invoices|Saldo Penghuni/);
-    assert.match(app.innerHTML,/v2\.10\.0/);
+    assert.match(app.innerHTML,/v2\.11\.0/);
     assert.doesNotMatch(app.innerHTML,/Tenancy Management/);
   } finally {
     delete globalThis.localStorage;

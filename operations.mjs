@@ -237,7 +237,6 @@ export function saveUnit(db, input, actor) {
   const guaranteeStart=status==='Jaminan sewa'?date(input.guaranteeStart??u.guaranteeStart,'Awal jaminan'):'';
   const guaranteeEnd=status==='Jaminan sewa'?date(input.guaranteeEnd??u.guaranteeEnd,'Akhir jaminan'):'';
   if (guaranteeEnd<guaranteeStart) throw Error('Akhir jaminan harus setelah tanggal mulai.');
-  const cluster=Object.hasOwn(input,'cluster')?text(input.cluster).slice(0,80):u.cluster;
   const nop=Object.hasOwn(input,'nop')?text(input.nop).slice(0,80):u.nop;
   const area=Object.hasOwn(input,'area')?areaValue(input.area,'Luas net',!u.tower):u.area;
   const gross=Object.hasOwn(input,'gross')?areaValue(input.gross,'Luas gross',true):u.gross;
@@ -249,7 +248,7 @@ export function saveUnit(db, input, actor) {
       Object.assign(p,{inactive:true,endedAt,endReason:text(input.reason)||'Perubahan pemilik',endedBy:actor});
     }
   }
-  Object.assign(u,{name,status,...docs,guaranteeStart,guaranteeEnd,area,gross,cluster,nop});
+  Object.assign(u,{name,status,...docs,guaranteeStart,guaranteeEnd,area,gross,nop});
   writeAudit(db,'unit',u.lot,actor);
 }
 export function leaseEnd(start,months) {

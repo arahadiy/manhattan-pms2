@@ -63,14 +63,30 @@ test('TR can change unit details while net and gross measurements remain protect
  const form=open('unit-edit',unit,'cs','lot-master');
  assert.match(form.body,/Luas net [^]*?readonly/);
  assert.match(form.body,/Luas gross [^]*?readonly/);
- await form.submit({area:'1',gross:'2',owner:unit.name,cluster:'Blok A'});
+ await form.submit({area:'1',gross:'2',owner:unit.name,nop:'NOP-123'});
  assert.equal(unit.area,area);
  assert.equal(unit.gross,gross);
- assert.equal(unit.cluster,'Blok A');
+ assert.equal(unit.nop,'NOP-123');
  assert.throws(()=>previewCSV(db,'lot-master','lot,owner,area\nQ7A,QA,1','QA CS','cs'),/Kolom CSV/);
  await open('unit-edit',unit,'master','lot-master').submit({area:'225',gross:'230',owner:unit.name});
  assert.equal(unit.area,225);
  assert.equal(unit.gross,230);
+});
+
+test('The tower identifies each unit and legacy cluster data stays hidden and unchanged',async()=>{
+ const db=setup(),open=dialogs(db),unit=o.lotOf(db,lot);
+ assert.ok(unit.tower);
+ assert.ok(!Object.hasOwn(unit,'cluster'));
+ const labels=operationsScreens['lot-master'].columns.map(c=>c.label);
+ assert.ok(labels.includes('Tower'));
+ assert.doesNotMatch(labels.join(' '),/klaster|cluster/i);
+ unit.cluster='Blok lama';
+ for(const role of ['cs','master']){
+   const form=open('unit-edit',unit,role,'lot-master');
+   assert.doesNotMatch(form.body,/klaster|cluster|Blok lama/i);
+   await form.submit({owner:unit.name,cluster:'Blok baru'});
+   assert.equal(unit.cluster,'Blok lama');
+ }
 });
 
 test('Invoice, payment and note actions on Finance screens defer balance changes until GM confirms',async t=>{

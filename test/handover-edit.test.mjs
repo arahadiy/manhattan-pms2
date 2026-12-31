@@ -25,7 +25,7 @@ function unchanged(db,tryChange,pattern){
 test('STR entry starts with lot only and leaves updated row selected after saving',t=>{
   const db=setup(t);
   const ui={modal:(title,body,submit)=>({title,body,submit}),lot:()=>'<unit>',input:n=>n,dateField:n=>n,detail:n=>n,
-    today:()=>complete.completed, E:String, focusHandover:x=>{ui.picked=x;}};
+    today:()=>complete.completed, E:String, textarea:n=>n, focusHandover:x=>{ui.picked=x;}};
   const show=operationHandler(ui);
   const dialog=show('add-handover',undefined,{db,actor,finish:String});
   assert.equal(dialog.body,'<unit>');
@@ -35,7 +35,7 @@ test('STR entry starts with lot only and leaves updated row selected after savin
   form.submit(complete,{getAll:()=>o.handoverChecks});
   assert.equal(ui.picked,lot);
   assert.equal(o.lotOf(db,lot).str,true);
-  assert.throws(()=>dialog.submit({lot}),/sudah selesai/);
+  assert.match(dialog.submit({lot}).title,/Ubah STR/);
   const grid=operationsScreens.str, row=grid.rows(db).find(r=>r.lot===lot);
   const cols=Object.fromEntries(grid.columns.map(c=>[c.label,c.value(row)]));
   assert.deepEqual([cols['Tgl CMG'],cols.PIC,cols.PPJB,cols.BAST],['12/12/2026','QA Ada','Ya','BA-02']);

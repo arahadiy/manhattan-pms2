@@ -18,8 +18,8 @@ function channel(){
 function openLocal(){
   return new Promise((resolve,reject)=>{
     if(!globalThis.indexedDB)throw unavailable();
-    // Reject old writers after this workspace adopts the physical bon register and document checklist.
-    const req=indexedDB.open(database,6);
+    // Reject old writers after this workspace adopts the audited unit and handover editor.
+    const req=indexedDB.open(database,7);
     let blocked=false;
     req.onupgradeneeded=event=>{if(event.oldVersion===0)req.result.createObjectStore('workspace');};
     req.onerror=()=>reject(req.error||unavailable());

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as o from '../operations.mjs';
 import { seed } from '../domain.mjs';
-import { saveResident, endResident, leaseMonths, saveLot } from '../tenancy.mjs';
+import { saveResident, endResident, leaseMonths, saveLot, saveUnitEdit } from '../tenancy.mjs';
 import { operationsScreens, previewCSV, operationHandler } from '../operations-ui.mjs';
 
 const reset=()=>o.upgrade(seed());
@@ -76,6 +76,68 @@ test('New ownership history identifies the successor at that transfer and preser
   saveLot(db,{lot,owner:'Pemilik C'},actor);
   assert.equal(old.inactive,true);
   assert.deepEqual(db.ownership.map(x=>[x.name,x.nextOwner]),[['Pemilik B','Pemilik C'],['Pemilik A','Pemilik B']]);
+});
+
+test('A manual unit edit whitelists fields, resolves the canonical lot and records only changed values',()=>{
+  const db=reset(),unit=o.lotOf(db,lot),area=unit.area;
+  const input={lot:' q-7a ',owner:'Pemilik A',nop:'1',area:123,gross:456,cluster:'X',str:true,strDate:'2021-02-02',
+    tower:'Y',type:'Other',legal:'AJB',ppjbChecked:'1',ppjbDate:'10/02/2026',unitChanges:['fake']};
+  const initial=structuredClone(db);
+  for(const role of ['hk','eng','fin',undefined]) assert.throws(()=>saveUnitEdit(db,input,actor,role),/TR/);
+  for(const invalid of ['', ' ', 'a'.repeat(501)]) assert.throws(()=>saveUnitEdit(db,input,invalid,'cs'),/petugas/);
+  assert.deepEqual(db,initial);
+  assert.equal(saveUnitEdit(db,input,actor,'cs'),unit);
+  assert.deepEqual([unit.area,unit.gross,unit.tower,unit.type,unit.str,unit.strDate,unit.cluster],[area,undefined,'Queen','A',false,undefined,undefined]);
+  assert.deepEqual([unit.name,unit.nop,unit.legal,unit.ppjbDate],['Pemilik A','1','PPJB','2026-02-10']);
+  assert.equal(unit.unitChanges.length,1);
+  const [entry]=unit.unitChanges;
+  assert.deepEqual([entry.entity,entry.actor,entry.reason],[lot,actor,'']);
+  assert.ok(Date.parse(entry.at));
+  assert.deepEqual(entry.changes.map(c=>c.label),['Pemilik','NOP','PPJB']);
+  saveUnitEdit(db,{lot,nop:'2'},actor,'cs');
+  assert.equal(unit.name,'Pemilik A');
+  assert.deepEqual(unit.unitChanges.at(-1).changes,[{label:'NOP',from:'1',to:'2'}]);
+  saveUnitEdit(db,{lot,area:224,gross:235},'GM','master');
+  assert.deepEqual([unit.area,unit.gross],[224,235]);
+  assert.deepEqual(unit.unitChanges.at(-1).changes.map(c=>c.label),['Luas net (m²)','Luas gross (m²)']);
+});
+
+test('Spelling corrections keep owner contacts and history while transfers retire the old owner only',()=>{
+  const db=reset(),unit=o.lotOf(db,lot),reason='Koreksi sesuai dokumen';
+  const owner=saveResident(db,{lot,kind:'Pemilik',name:'Pemlik A',start:'01/01/2026',phone:'0800',address:'Jalan A'},actor);
+  saveResident(db,{...owner,phone:'0811'},actor);
+  const initial=structuredClone(owner.profileHistory[0]);
+  const resident=saveResident(db,{lot,name:'Penghuni A',kind:'Penghuni',start:'01/01/2026'},actor);
+  o.saveHandover(db,{lot,checks:o.handoverChecks,complete:true,completed:'01/01/2026'},actor);
+  db.invoices.push({lot,id:'INV-1',recipient:owner.name});
+  db.charges.push({lot,bonId:'BON-1',bonOwner:owner.name});
+  db.payments.push({lot,invoice:'INV-1',amount:1000});
+  const original=structuredClone(db);
+  const change={lot,owner:'Pemilik A',ownerAction:'spelling',reason};
+  for(const patch of [{owner:''},{owner:' '},{ownerAction:''},{ownerAction:'other'},{reason:' '},{reason:'x'.repeat(501)},
+    {ownerAction:'transfer',reason:'1234'},{owner:'a'.repeat(121)},{ajbDate:'31/02/2026'}]){
+    assert.throws(()=>saveUnitEdit(db,{...change,...patch},actor,'cs'));
+    assert.deepEqual(db,original);
+  }
+  assert.throws(()=>previewCSV(db,'lot-master','lot,owner\nQ7A, ',actor,'cs'),/pemilik/);
+  assert.deepEqual(db,original);
+  saveUnitEdit(db,change,actor,'cs');
+  assert.equal(unit.name,change.owner);
+  assert.equal(db.ownership.length,0);
+  assert.deepEqual([owner.name,owner.phone,owner.address,owner.inactive],[change.owner,'0811','Jalan A',false]);
+  assert.deepEqual(owner.profileHistory[0],initial);
+  assert.deepEqual(owner.profileHistory[1].changes,[{key:'name',from:'Pemlik A',to:'Pemilik A'}]);
+  assert.deepEqual(unit.unitChanges[0].changes,[{label:'Pemilik',from:'Pemlik A',to:'Pemilik A'}]);
+  assert.equal(unit.unitChanges[0].reason,reason);
+  const transfer={lot,owner:'Pemilik B',ownerAction:'transfer',reason:'Dokumen perubahan pemilik'};
+  saveUnitEdit(db,transfer,'GM','master');
+  assert.equal(unit.name,transfer.owner);
+  assert.equal(owner.inactive,true);
+  assert.equal(resident.inactive,false);
+  assert.deepEqual(db.ownership.map(x=>[x.name,x.nextOwner,x.reason,x.actor]),[['Pemilik A','Pemilik B',transfer.reason,'GM']]);
+  assert.deepEqual(unit.unitChanges[1].changes,[{label:'Pemilik',from:'Pemilik A',to:'Pemilik B'}]);
+  for(const key of ['invoices','payments','charges','handover']) assert.deepEqual(db[key],original[key]);
+  assert.deepEqual(o.upgrade(JSON.parse(JSON.stringify(db))).units.find(u=>u.lot===lot).unitChanges,unit.unitChanges);
 });
 
 test('Ubah Profil reopens the term and allows a manual end date to replace the computed one',async ()=>{

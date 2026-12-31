@@ -1,3 +1,4 @@
+import {can} from './permissions.mjs';
 import {isBonItem,isParking,invoicePeriod} from './cycle.mjs';
 import {invoiceNumber} from './invoice-print.mjs';
 import {requestCorrection,decideCorrection} from './approvals.mjs';
@@ -5,7 +6,7 @@ import {billLabel,scopeLabel,draftRows,monthDetails,reviewHandover} from './batc
 import * as d from './domain.mjs';
 import * as o from './operations.mjs';
 import {handoverDialog,documentFields,accessFields} from './handover.mjs';
-import { leaseMonths, saveResident, endResident, saveLot, profileLabels } from './tenancy.mjs';
+import { leaseMonths, saveResident, endResident, saveLot, saveUnitEdit, profileLabels } from './tenancy.mjs';
 
 const value = key => row=>row[key];
 const col = (label,key) => ({label,value:typeof key==='function'?key:value(key)});
@@ -95,11 +96,11 @@ export const operationsScreens = {
     toolbar:[['type-add','Tambah Tipe','＋'],['type-edit','Ubah Tipe','✎'],['type-archive','Arsipkan Tipe','×']],rows:o.lotTypeRows},
   'lot-master': {columns:[col('No. Unit','lot'),col('Tower','tower'),col('Lantai','floor'),col('Tipe','type'),
     col('Luas net (m²)','area'),col('Luas gross (m²)','gross'),cash('IPL/m²',r=>r.rate.ipl),cash('SF/m²',r=>r.rate.sf),
-    col('Klaster','cluster'),col('NOP','nop'),col('Pemilik','name'),col('Status',unitStatus),...documentCols,col('Sertifikat',u=>o.statusLabel(u.certificate))],
-    toolbar:[['unit-edit','Ubah Unit','✎'],['owner-add','Input Owner','＋'],['owner-handover','Handover Unit','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
+    col('NOP','nop'),col('Pemilik','name'),col('Status',unitStatus),...documentCols,col('Sertifikat',u=>o.statusLabel(u.certificate))],
+    toolbar:[['unit-edit','Ubah Unit','✎'],['owner-add','Input Owner','＋'],['owner-handover','Buka STR','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:(db,period)=>db.units.map(u=>({...u,rate:o.rateFor(db,u.lot,period)}))},
   active:{columns:[...personCols,...profileCols],toolbar:[['owner-add','Input Owner','＋'],['person-add','Tambah Penghuni','＋'],...ownershipActions,
-    ['owner-handover','Handover Unit','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
+    ['owner-handover','Buka STR','✓'],['import-csv','Impor CSV','↑'],['template-csv','Template CSV','↓']],
     rows:db=>db.people.filter(p=>o.activePerson(p))},
   inactive:{columns:[...personCols,col('Alasan','endReason'),col('Petugas','endedBy'),...profileCols],toolbar:[['person-details','Lihat Profil / Keluarga','◉']],rows:db=>db.people.filter(p=>p.inactive||p.end&&p.end<d.dateKey(d.dateJakarta()))},
   owners:{columns:[col('ID','id'),col('No. Unit','lot'),col('Nama Pemilik Lama','name'),col('Nama Pemilik Baru','nextOwner'),col('Tanggal Ganti',r=>o.dateLabel(r.end)),col('Alasan','reason'),col('Petugas','actor')],toolbar:[],rows:db=>db.ownership},
@@ -125,8 +126,7 @@ export const operationsScreens = {
         .map(r=>({...r,state:r.voided?'Diarsipkan':r.id===active?.id?'Berlaku sekarang':r.period>now?'Terjadwal':'Riwayat'}));
     }},
   invite:{toolbar:[['add-invite','Catat Undangan','＋'],['edit-invite','Ubah Undangan','✎']]},
-  str:{toolbar:[['add-handover','Tambah STR','＋'],['edit-handover','Ubah STR','✎'],
-    ['check-handover','Isi Checklist','✓'],['finish-handover','Selesaikan STR','✓']]},
+  str:{toolbar:[['add-handover','Buka STR per unit','◉'],['check-handover','Isi Checklist','✓']]},
   invite3:{toolbar:[['edit-invite','Ubah Undangan','✎']],three:true},
   checklist:{toolbar:[['check-handover','Isi Checklist','✓']]},
   'handover-report':{toolbar:[]},
@@ -205,7 +205,7 @@ export const screenHints={
   active:'Penghuni aktif dan anggota keluarga.',inactive:'Riwayat penghuni yang sudah keluar atau selesai masa tinggal.',
   owners:'Riwayat pergantian pemilik per unit.',renters:'Buka profil untuk melihat riwayat perubahan sewa. Gunakan identitas fiktif.',
   invite:'Catat tanggal undangan serah terima, hingga tiga kali.',invite3:'Unit dengan tiga undangan tercatat.',
-  str:'Tambah STR dengan nomor unit, atau pilih baris untuk melengkapi checklist dan mengoreksi data STR.',checklist:'Lengkapi checklist sebelum menyelesaikan STR.',
+  str:'Cari unit atau pemilik. Gunakan tombol pada baris unit untuk mengelola data dan serah terima.',checklist:'Lengkapi checklist sebelum menyelesaikan STR.',
   'handover-report':'Ringkasan status serah terima per unit.', 'handover-list':'Daftar serah terima unit.',
   meters:'Catat meter awal dan akhir. Tinjau pemakaian yang ditahan sebelum tagihan terbit.',
   drafts:'Satu baris per unit dan rentang tagihan aktif. Buka draf untuk meninjau, menarik, atau menerbitkannya.',
@@ -404,23 +404,37 @@ export function operationHandler(ui){
     return modal('Arsipkan Lot Type',detail('Tipe',r.type)+reason('Alasan'),expect(v=>o.archiveLotType(db,r.id,v.reason,actor),'Tipe unit diarsipkan.'),'Arsipkan');
    }
    case 'unit-edit':{
-    const u=needRow(row);
+    if(!can(role,'unit-edit'))throw Error('Hanya TR dan GM yang dapat mengubah unit.');
+    const u=o.lotOf(db,needRow(row).lot);
     const sizes=role==='master'?{attrs:'inputmode="decimal"'}:readOnly;
-    return modal('Ubah Unit · '+u.lot,detail('No. Unit',u.lot)+detail('Tipe',u.type||'—')+input('owner','Nama pemilik (demo)',u.name)+
-     input('area','Luas net (m²)',u.area??'',sizes)+
-     input('gross','Luas gross (m²)',u.gross??'',sizes)+
-     input('cluster','Klaster',u.cluster||'')+input('nop','NOP (demo)',u.nop||'')+
-     select('status','Kesiapan',ui.model.unitStates,u.status||ui.model.unitStates[0])+
-     documentFields(u,dateField,true)+
-     dateField('guaranteeStart','Jaminan mulai',ui.model.dateLabel(u.guaranteeStart),false)+
-     dateField('guaranteeEnd','Jaminan akhir',ui.model.dateLabel(u.guaranteeEnd),false),
-    expect(v=>{
-      const values={...v,lot:u.lot};
-      // Omitting both keys preserves the unit's stored measurements, even if
-      // a client submits different values for the read-only fields.
-      if(role!=='master'){delete values.area;delete values.gross;}
-      saveLot(db,values,actor);
-    },'Unit disimpan.'));
+    const location=[u.tower,u.floor&&'Lantai '+u.floor,u.type&&'Tipe '+u.type].filter(Boolean).join(' · ');
+    const ownerChange=!u.name?'':'<fieldset class="wide" data-owner-change hidden disabled><legend>Perubahan pemilik</legend>'+
+      '<p>Nama terdaftar · '+E(u.name)+'</p>'+
+      select('ownerAction','Jenis perubahan',[['','Pilih jenis perubahan'],['spelling','Koreksi nama, pemilik tetap'],['transfer','Pergantian pemilik']])+
+      '<p class="muted">Koreksi nama mempertahankan profil. Pergantian pemilik mengarsipkan profil lama.</p>'+
+      textarea('reason','Alasan perubahan (min. 5 karakter)','',true)+'</fieldset>';
+    const result=modal('Ubah Unit · '+u.lot,detail('No. Unit',u.lot)+detail('Lokasi dan tipe',location||'—')+
+     input('owner','Nama pemilik (demo)',u.name,{required:!!u.name,attrs:'maxlength="120" autocomplete="off"'})+
+     input('nop','NOP (demo)',u.nop||'')+ownerChange+
+     input('area','Luas net (m²)',u.area??'',sizes)+input('gross','Luas gross (m²)',u.gross??'',sizes)+
+     select('status','Kesiapan fisik',o.unitStates,u.status||o.unitStates[0])+
+     '<div class="form-grid wide" data-guarantee '+(u.status==='Jaminan sewa'?'':'hidden')+'>'+
+     dateField('guaranteeStart','Jaminan mulai',o.dateLabel(u.guaranteeStart),false)+
+     dateField('guaranteeEnd','Jaminan akhir',o.dateLabel(u.guaranteeEnd),false)+'</div>'+
+     documentFields(u,dateField,true),
+     v=>{
+       saveUnitEdit(db,{...v,lot:u.lot},actor,role);
+       ui.focusHandover?.(u.lot);
+       return finish('Unit '+u.lot+' disimpan.');
+     },'Simpan unit');
+    const f=ui.dialog?.querySelector('form');
+    if(f){
+      const owner=f.elements.namedItem('owner'),status=f.elements.namedItem('status');
+      const change=f.querySelector('[data-owner-change]'),dates=f.querySelector('[data-guarantee]');
+      if(change)owner.addEventListener('input',()=>{change.hidden=change.disabled=owner.value.trim()===u.name;});
+      status.addEventListener('change',()=>{dates.hidden=status.value!=='Jaminan sewa';});
+    }
+    return result;
    }
    case 'owner-add':
    case 'person-add':
@@ -492,6 +506,7 @@ export function operationHandler(ui){
    case 'owner-handover':
    case 'check-handover':
    case 'finish-handover':
+    if(role&&!can(role,action))throw Error('Tindakan serah terima tidak tersedia untuk peran ini.');
     return handoverDialog(ui,db,action,row,actor,finish,practiceLot);
    case 'meter-add':
    case 'meter-edit':{
