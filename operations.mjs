@@ -1,3 +1,4 @@
+import {handoffHold} from './readiness.mjs';
 import {invoicePeriod,isBonItem,isParking,bonKey,isoDay} from './cycle.mjs';
 import {assertOpen,openRange,closure} from './periods.mjs';
 import {applyPenalties,penaltyLines,penaltyHolds} from './penalties.mjs';
@@ -828,12 +829,18 @@ function calculatePreview(db,lot,period,scope) {
   const penalty=ipl?fee(main)+fee(pending.parts):0;
   const issuedTotal=scope==='ot'?billedServices:main.length&&!all?(ipl?penalty+mainAmounts.IPL+mainAmounts.SF-mainAmounts.credit-sfCredit:
     mainAmounts.electricity+mainAmounts.water+mainAmounts.tax+mainAmounts.fixed+mainAmounts.pju):sumOf(issued,'total');
+  const handoff=handoffHold(db,u,period,scope);
+  // Applies to both fresh previews and the second check when posting a draft.
+  // Preserve more specific holds, such as a pending GM decision.
+  const gate=handoff&&state==='Siap'&&!correctionHold&&!ownerHold&&!pendingSTR;
   return {lot:u.lot,period,recipient:[...new Set(names)].filter(Boolean).join(' + '),owner:u.name,strHold:pendingSTR,
     ...mainAmounts,...(penalty?{penalty}:{}),...(sfCredit?{sfCredit}:{}),...(all?{}:{scope}),
     services:servicesState?chargeTotal(charges)+billedServices:null,
     total:state==='Siap'||issued.length?issuedTotal+issueTotal:null,issueTotal,issuedTotal:issued.length?issuedTotal:null,
     invoices:issued.map(i=>i.id),charges:toIssue,...pending,due:b.due,
     state:correctionHold||ownerHold?held:pendingSTR?'Rekonsiliasi STR':state,status:correctionHold||ownerHold?held:pendingSTR?'Rekonsiliasi STR':status,mainReady,servicesReady,
+    ...(handoff?{handoff}:{}),
+    ...(gate?{state:handoff,status:handoff,mainReady:false,servicesReady:false}:{}),
     note:scope!=='ot'&&!main.length&&parties.length>1?'Pergantian penghuni: '+parties.map(p=>p.name?dayRange(p):dayRange({...p,name:'Pemilik belum diisi'})).join(' · ')+'. Biaya dibagi per hari.':''};
 }
 
@@ -1062,10 +1069,11 @@ export function earlierServices(db,lot,period,owner){
        x.start<=p+'-01'&&(!x.end||x.end>=monthBounds(period).end))||
        db.invoices.some(i=>i.lot===lot&&!i.voided&&i.period===p&&i.recipient===owner&&(i.party||'Pemilik')==='Pemilik');
     const changed=db.ownership.some(x=>x.lot===lot&&x.end>=p+'-01');
-    const hold=closure(db,p)?'Buku ditutup':!known||changed||unbilled.some(c=>c.bonId&&c.bonOwner!==owner)?'Periksa pemilik':
+    const stale=unbilled.some(c=>c.bonId)&&handoffHold(db,lotOf(db,lot),p,'ot');
+    const hold=closure(db,p)?'Buku ditutup':stale||(!known||changed||unbilled.some(c=>c.bonId&&c.bonOwner!==owner)?'Periksa pemilik':
       db.drafts.some(x=>x.lot===lot&&!x.voided&&!x.postedAt&&x.period===p&&(!x.scope||['ot','all'].includes(x.scope)))?'Draf aktif':
       db.approvals.some(a=>a.lot===lot&&a.status==='Menunggu'&&a.payload?.period===p)?'Menunggu GM':
-      strHold(db,lot,p)?'Rekonsiliasi STR':'';
+      strHold(db,lot,p)?'Rekonsiliasi STR':'');
     if(hold)review.push({period:p,count:unbilled.length,reason:hold});
     else for(const c of unbilled)eligible.push({...c,label:c.label+' · '+periodLabel(p)});
   }

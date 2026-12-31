@@ -110,7 +110,7 @@ export async function roomRequest(request,db,bucket){
  if(op==='proof-put'||op==='proof-get')return proofRequest(request,db,bucket,id,op);
  // A stale demo tab must refresh before writing a snapshot from the older request workflow.
  // Compatibility check only. The version is not an authentication factor.
- if((request.method==='PUT'||request.method==='POST'&&op!=='pages')&&request.headers.get('X-PMS-Workflow')!=='5')
+ if((request.method==='PUT'||request.method==='POST'&&op!=='pages')&&request.headers.get('X-PMS-Workflow')!=='6')
   return fail('Alur Finance telah diperbarui. Muat ulang halaman sebelum menyimpan.',428);
  if(op==='reserve'&&request.method==='PUT'){
   const result=await db.batch([

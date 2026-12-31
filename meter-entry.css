@@ -21,3 +21,6 @@
 .reading-missing summary {cursor:pointer;color:var(--deep);font-weight:600}
 .reading-missing .reading-actions {max-height:38vh;overflow:auto;margin-bottom:0}
 .reading-page .invoice-lines {font-size:1rem}
+.reading-exercise {padding-top:.8rem}
+.reading-slip {background:#f2f7fa;border:1px solid #b5cbd9;color:#22495f}
+.reading-slip b {font-variant-numeric:tabular-nums}

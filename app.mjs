@@ -1,3 +1,9 @@
+import {enableReports,usesReports,submitDepartment,departmentStatus} from './readiness.mjs';
+import {startBuildingOptions,buildingRoles,practiceOverview,submissionPanel,submitDialog} from './readiness-ui.mjs';
+import {createBuildingPractice} from './building-practice.mjs';
+import {issueBuilding} from './monthly.mjs';
+import {saveBon} from './bon.mjs';
+import {submitReading} from './meter-entry.mjs';
 import {createNormalPractice} from './normal-practice.mjs';
 import {unitHome,unitMatches,unitResults,unitProfile} from './unit-profile.mjs';
 import {normalGuide,monthlyAction,refreshList} from './monthly-ui.mjs';
@@ -53,7 +59,7 @@ function seedDemo() {
 }
 async function readWorkspace(code){
   const result=code?await syncRoom(code):await readLocal();
-  return {revision:result.revision,state:operations.upgrade(result.state??seedDemo())};
+  return {revision:result.revision,state:enableReports(operations.upgrade(result.state??seedDemo()))};
 }
 const practiceUsers=demoUsers;
 function readPractice(){
@@ -74,7 +80,8 @@ else{
   catch(error){loadError=error.message;db={};}
 }
 let user=practiceMode?practiceUsers.find(u=>u.role===db.practice.role)||null:getDemoUser();
-let screen=practiceMode?'practice':'home', selected='', page=1, size=25;
+let screen=practiceMode?(db.practice.building&&({hk:'bons',eng:'readings',fin:'monthly'})[user?.role]||'practice'):'home', selected='', page=1, size=25;
+if(screen==='monthly')monthView.filter='held';
 let filters = {}, quick = '', message = '', isError = false, period = db.practice?.period||operations.currentPeriod();
 const storageState=()=>practiceMode?'Latihan · tab ini':(room?'Ruang bersama':'Perangkat ini')+' · versi '+revision;
 
@@ -110,14 +117,14 @@ const safeAttachment = f => typeof f?.data === "string" && /^data:(?:image\/(?:p
 const attach = file => isProof(file)?`<button type="button" class="file-link" data-proof="${E(JSON.stringify(file))}">${E(file.name)}</button>`:safeAttachment(file) ? `<a class="file-link" download="${E(file.name)}" href="${E(file.data)}">${E(file.name)}</a>` : E(file?.name || file || '—');
 function shell(content) {
   const hkOnly=user?.role==='hk';
-  const practiceBanner=practiceMode?`<div class="practice-banner"><div><strong>MODE LATIHAN</strong><span>Data fiktif · ${E(db.practice.normal?'Simulasi tagihan '+operations.dateLabel(db.practice.normal.day):db.practice.period)} · tersimpan di tab ini</span></div>
-    <div class="practice-actions">${user?btn('practice-guide','Panduan Latihan','')+
+  const practiceBanner=practiceMode?`<div class="practice-banner"><div><strong>MODE LATIHAN</strong><span>Data fiktif · ${E(db.practice.building?'308 unit · Invoice '+operations.dateLabel(db.practice.building.day):db.practice.normal?'Simulasi tagihan '+operations.dateLabel(db.practice.normal.day):db.practice.period)} · tersimpan di tab ini</span></div>
+    ${db.practice.building&&user?buildingRoles(user.role):''}<div class="practice-actions">${user?btn('practice-guide','Panduan Latihan','')+
       (db.practice.normal?btn('practice-reset','Ulangi latihan')+(['cs','hk','eng'].includes(user.role)?'<button type="button" data-normal-role="fin" data-normal-lot="'+E(profileLot||db.practice.normal.lot)+'">Kembali ke Finance</button>':''):btn('practice-reset','Acak Ulang','↻')):''}${btn('practice-exit','Keluar Mode Latihan','↪')}</div></div>`:'';
   const navigation=user?`<nav class="menu" id="main-menu" aria-label="Menu utama"><button type="button" class="menu-trigger" data-screen="home"${screen==='home'?' aria-current="page"':''}>Home</button>
     <button type="button" class="menu-trigger" data-screen="cases"${screen==='cases'?' aria-current="page"':''}>Permintaan penghuni</button>
     ${group('Finance',financePages)}${group('Tenancy Management',tenancy)}${group('Customer Services',customer)}${group('Serah Terima Unit',[...handoverCs,...handoverEng])}
     ${group('Housekeeping',hk)}${user.role==='master'?group('Master Data',master):''}${group('Debtor',debtor)}${group('Account Receivable',ar)}</nav>`:'';
-  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.8.0</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('practice-enter','Latihan bulanan','')+btn('advanced-enter','Latihan lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.8.0 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
+  app.innerHTML = `<header class="site-header"><div class="brand"><div class="brand-mark" aria-hidden="true">M</div><div><div class="eyebrow">MANAJEMEN PROPERTI · DEMO 2.9.0</div><strong>Manhattan Condominium Medan</strong></div></div>${user ? `<button type="button" class="menu-toggle" data-action="menu-toggle" aria-expanded="false" aria-controls="main-menu"><span aria-hidden="true">☰</span> Menu</button><div class="header-actions"><div class="header-counters">${hkOnly?'':counter('wo',user.role==='cs'?'WO tim CS':user.role==='eng'?'WO Engineering':'WO Pending',pending().filter(queues(user.role).pending.match).length,'pending')}${user.role==='cs'?counter('renters','Penyewa Expired',db.people.filter(r=>r.kind==='Penyewa'&&queues(user.role).expired.match(r)).length,'expired'):''}</div><div class="header-tools"><span class="user-chip">${E(user.name)}</span>${practiceMode?'':btn('building-enter','Latihan 308 unit','')+btn('practice-enter','Latihan Q7A','')+btn('advanced-enter','Lanjutan','')+btn('open-room',room?'Ruang bersama':'Sinkronisasi','↔')}${btn('logout',practiceMode?'Ganti Peran':'Keluar','↪')}</div></div>` : ''}</header>${navigation}${practiceBanner}<main class="workspace">${content}</main><footer class="site-footer"><strong>Manhattan PMS v2.9.0 · Demo</strong><span id="storage-state" role="status">${E(storageState())}</span><span>Gunakan data fiktif. Demo tidak mengirim pesan kepada penghuni.</span></footer><section class="print-sheet" id="print-sheet" aria-label="Cetakan" hidden></section>`;
 }
 const col = (label, value, html, extra) => ({ label, value, html, ...extra });
 const val = key => o => o[key];
@@ -285,6 +292,7 @@ function practiceBill(){
   return db.invoices.find(i=>i.id===db.practice.cases.overdue&&!i.voided);
 }
 function practicePage(){
+  if(db.practice.building)return practiceOverview(db,user.role);
   if(db.practice.normal)return normalGuide(db,user.role,E);
   const sample=practiceBill();
   const dispute=sample&&db.requests.find(r=>r.invoiceId===sample.id&&r.kind==='dispute');
@@ -318,11 +326,12 @@ function render() {
     app.innerHTML='<main class="workspace"><section class="login-panel"><h1>Data belum dapat dibuka</h1><p role="alert">'+E(loadError)+'</p><p>Tidak ada data yang diganti. Periksa koneksi atau izin penyimpanan lalu coba lagi.</p>'+
       btn('retry-storage','Muat ulang','','primary')+(room?btn('open-device','Buka data perangkat'):'')+'</section></main>';return;
   }
-  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.8.0</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja. Buka Q7A untuk melihat satu invoice dari meter Engineering dan bon layanan HK atau TR.</p><div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
+  if (!user) { shell(`<section class="login-panel"><div class="section-kicker">MANHATTAN PMS V2.9.0</div><h1>Masuk ke demo</h1><p>Demo publik dengan pilihan peran simulasi. Gunakan data fiktif saja.</p>${practiceMode?'':startBuildingOptions()}<div class="login-actions">${practiceMode?'':btn('start-normal','Latihan bulanan Q7A','','primary')+btn('start-case','Latihan lanjutan · keluhan dan koreksi')}</div><div class="login-actions">${(practiceMode?practiceUsers:demoUsers).map(u=>btn('login-'+u.role,'Masuk sebagai '+u.label,'',u.role==='cs'?'primary':'')).join('')}</div></section>`); return; }
   if(['cs','fin','master'].includes(user.role))syncCollections(db);
   const alert=message?'<p class="inline-alert" id="message" role="status" data-error="'+isError+'">'+E(message)+'</p>':'';
   if(['bons','readings'].includes(screen)&&canOpen(user.role,screen)){
-    shell(alert+(screen==='bons'?bonPage:meterPage)(financeContext()));return;
+    const ui=financeContext();
+    shell(alert+submissionPanel(ui,screen==='bons'?'hk':'eng')+(screen==='bons'?bonPage:meterPage)(ui));return;
   }
   if(screen==='unit'&&canOpen(user.role,'unit')){
     shell(alert+unitProfile(db,profileLot,user.role,E,db.practice?.period||operations.currentPeriod()));
@@ -341,8 +350,8 @@ function go(id,status,queue='',opts=null) {
   if(id==='practice'&&!(practiceMode&&user)) return;
   if(id!=='practice'&&!Object.hasOwn(titleFor,id)) return;
   if((!user&&id!=='home')||(user&&!canOpen(user.role,id))) return;
-  if(id==='bons')bonView={};
-  if(id==='monthly')monthView={lot:'',query:'',filter:'all'};
+  if(id==='bons')bonView=usesReports(db)?{period}:{};
+  if(id==='monthly')monthView={lot:'',query:'',filter:usesReports(db)?'held':'all'};
   casesView={filter:id==='cases'&&queue?queue:'active',query:'',page:1};
   focusQueue=queues(user?.role)[queue]?.screen===id?queue:'';
   tower=strFrom=strTo='';
@@ -440,6 +449,35 @@ async function shrinkImage(file,maxSide=1280,quality=0.72){
 function storePractice(data){
   sessionStorage.setItem(practiceKey,JSON.stringify(data));
 }
+function goBuildingRole(role){
+  if(!db.practice?.building||!['hk','eng','fin'].includes(role))return;
+  storePractice({...db,practice:{...db.practice,role}});
+  db.practice.role=role; user=practiceUsers.find(u=>u.role===role);
+  period=db.practice.period;
+  go(({hk:'bons',eng:'readings',fin:'monthly'})[role]);
+}
+function startBuilding(mode){
+  if(!['ready','hk','eng','fin'].includes(mode))return;
+  const next=createBuildingPractice(crypto.getRandomValues(new Uint32Array(1))[0]);
+  const p=next.practice.period;
+  // This optional starting point is constructed solely on new fictional data.
+  if(mode==='ready'){
+    const hk='HK Latihan',eng='Engineering Latihan';
+    for(const t of next.practice.building.bons)saveBon(next,{...t,lines:[{code:t.code,qty:t.qty}]},hk,'hk');
+    for(const t of next.practice.building.meters)submitReading(next,t,eng,'eng');
+    submitDepartment(next,p,hk,'hk',{count:departmentStatus(next,p,'hk').count});
+    submitDepartment(next,p,eng,'eng');
+  }
+  const role=mode==='ready'?'fin':mode;
+  next.practice.role=role;
+  storePractice(next);
+  profileLot='';workspaceVersion++;practiceMode=true;db=next;period=p;
+  user=practiceUsers.find(u=>u.role===role);
+  dialog.close();go(({hk:'bons',eng:'readings',fin:'monthly'})[role]);
+}
+function chooseBuilding(mode){
+  try{startBuilding(mode);}catch(err){modal('Latihan 308 unit',detail('Periksa penyimpanan',err.message));}
+}
 function enterPractice(role,normal=true){
   const next=(normal?createNormalPractice:createPractice)(crypto.getRandomValues(new Uint32Array(1))[0]);
   next.practice.role=role;
@@ -464,7 +502,7 @@ function practicePrompt(action){
   }
   modal(reset?(db.practice.normal?'Ulangi latihan bulanan?':'Acak ulang data latihan?'):'Keluar dari Mode Latihan?',
     detail('Data latihan',reset?'Kasus baru menggantikan latihan dan progres dalam tab ini.':'Data dan progres latihan dalam tab ini akan dihapus.'),
-    ()=>reset?enterPractice(user.role,!!db.practice.normal):exitPractice(),reset?(db.practice.normal?'Ulangi latihan':'Acak ulang'):'Keluar dari latihan');
+    ()=>reset?(db.practice.building?startBuilding(['eng','fin'].includes(user.role)?user.role:'hk'):enterPractice(user.role,!!db.practice.normal)):exitPractice(),reset?(db.practice.normal?'Ulangi latihan':'Acak ulang'):'Keluar dari latihan');
 }
 function navigatePractice(id){
   const step=practiceGuide(db,user.role).steps.find(s=>s.id===id);
@@ -521,7 +559,7 @@ async function refreshRoom(){
   try{
     const fresh=code?await syncRoom(code,'GET',{revision}):await readLocal();
     if(!practiceMode&&version===workspaceVersion&&room===code&&fresh.revision>revision&&!persisting&&!dialog.open){
-      db=operations.upgrade(fresh.state);revision=fresh.revision;render();
+      db=enableReports(operations.upgrade(fresh.state));revision=fresh.revision;render();
     }
     const el=document.querySelector('#storage-state');if(el)el.textContent=storageState();
   }catch{
@@ -907,6 +945,23 @@ function openMonth(lot){
   go('monthly');
   if(lot){monthView.lot=lot;render();}
 }
+async function issueWhole(token){
+  if(screen!=='monthly'||monthView.lot||!canOpen(user?.role,'monthly')||persisting)return;
+  const original=db;
+  const staged={...db,invoices:[...db.invoices],drafts:[...db.drafts],credits:db.credits.map(c=>({...c})),
+    audit:[...db.audit],requests:db.requests.map(r=>r.autoCollection?{...r}:r)};
+  const issued=issueBuilding(staged,period,token,user.name,user.role);
+  for(const invoice of issued)invoicePrint(staged,invoice,E);
+  db=staged;
+  const oldView=monthView;
+  monthView={lot:'',query:'',filter:'held'};
+  try{
+    await finish(issued.length+' invoice terbit · '+d.money(issued.reduce((n,i)=>n+i.total,0))+'. Pengiriman belum dicatat.');
+  }catch(error){
+    if(!error.refreshed)db=original;
+    monthView=oldView;render();throw error;
+  }
+}
 async function issueAndSave(row,print){
   if(screen!=='monthly'||monthView.lot!==row.lot||!canOpen(user?.role,'monthly')||persisting)return;
   const original=db;
@@ -949,7 +1004,7 @@ async function quickFinance(action,id,bankId){
 function financeContext(){
   return {db,role:user.role,actor:user.name,E,period,modal,detail,dialog,input,textarea,select,file,dateField,field,finish,showPrint,download,
     bonView,mayEnter:['cs','hk'].includes(user.role),go,setReadingPeriod:p=>{period=p;},
-    printInvoice,preview:previewInvoice,monthView,issueAndSave,quickFinance,practiceMode,redraw:()=>{message='';render();},openComponent:(lot,scope)=>{
+    printInvoice,preview:previewInvoice,monthView,issueWhole,issueAndSave,quickFinance,practiceMode,redraw:()=>{message='';render();},openComponent:(lot,scope)=>{
       go(scope==='we'?'we':'ipl','','',{scope,months:1});
       quick=selected=lot;render();
     },changePeriod,openCase:viewCase,openInvoice:id=>{
@@ -1040,6 +1095,12 @@ app.addEventListener('click', async e=>{
   }
   if(persisting)return;
   if(e.target.closest('[data-pick-lot]'))return;
+  const start=e.target.closest('[data-building-start]');
+  if(start&&!practiceMode)return chooseBuilding(start.dataset.buildingStart);
+  const teamJump=e.target.closest('[data-building-role]');
+  if(teamJump&&practiceMode&&user&&db.practice.building)return goBuildingRole(teamJump.dataset.buildingRole);
+  const team=e.target.closest('[data-submit-team]');
+  if(team&&user&&['bons','readings'].includes(screen)&&team.dataset.submitTeam===user.role)return submitDialog(financeContext(),team.dataset.submitTeam);
   const jumpRole=e.target.closest('[data-normal-role]');
   if(jumpRole&&practiceMode&&db.practice.normal&&user){
     const {normalRole:role,normalLot:lot}=jumpRole.dataset;
@@ -1125,6 +1186,7 @@ app.addEventListener('click', async e=>{
     toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
     return;
   }
+  if(action==='building-enter'&&user&&!practiceMode)return modal('Latihan antarbagian','<div class="wide">'+startBuildingOptions()+'</div>');
   if(action==='start-normal'&&!practiceMode&&!user){
     user=practiceUsers.find(u=>u.role==='fin');practicePrompt('practice-enter');return;
   }
@@ -1138,7 +1200,9 @@ app.addEventListener('click', async e=>{
       const next=practiceUsers.find(u=>u.role===role);
       if(!next) return;
       storePractice({...db,practice:{...db.practice,role}});
-      db.practice.role=role; user=next; go('practice');
+      db.practice.role=role; user=next;
+      if(db.practice.building&&['hk','eng','fin'].includes(role))return goBuildingRole(role);
+      go('practice');
     } else {user=chooseDemoUser(role);go('home');}
     return;
   }
@@ -1257,6 +1321,9 @@ app.addEventListener('input',e=>{
   }
   if(screen==='bons'&&e.target.id==='bon-find')return dispatchFinance({bon:'filter'});
   if(e.target.id==='month-query'&&screen==='monthly'){
+    if(usesReports(db)&&e.target.value&&monthView.filter==='held'&&!monthView.query){
+      monthView.filter='all';document.getElementById('month-filter').value='all';
+    }
     monthView.query=e.target.value;return refreshList(db,period,E,monthView);
   }
   if(e.target.id==='collect-query')return dispatchFinance({collect:'search'});
@@ -1276,6 +1343,7 @@ app.addEventListener('input',e=>{
   if(e.target.hasAttribute('data-filter')){checkedLots.clear();filters[e.target.dataset.filter]=e.target.value;page=1;rows();}
 });
 app.addEventListener('change',e=>{
+  if(screen==='bons'&&e.target.id==='team-period'&&e.target.value){bonView={period:e.target.value};return changePeriod(e.target.value);}
   if(screen==='bons'&&['bon-month','bon-state'].includes(e.target.id))return dispatchFinance({bon:'filter'});
   if(e.target.id==='month-filter'&&screen==='monthly'){
     monthView.filter=e.target.value;return refreshList(db,period,E,monthView);
@@ -1327,6 +1395,8 @@ app.addEventListener('submit',e=>{
 dialog.addEventListener('cancel',e=>{if(dialog.querySelector('[aria-busy=true]'))e.preventDefault();});
 dialog.addEventListener('click', async e=>{
   if(dialog.querySelector('[aria-busy=true]'))return;
+  const start=e.target.closest('[data-building-start]');
+  if(start&&!practiceMode)return chooseBuilding(start.dataset.buildingStart);
   const remind=e.target.closest('[data-collect]');
   if(remind&&user)return dispatchFinance(remind.dataset);
   const bill=e.target.closest('[data-bill-case]');

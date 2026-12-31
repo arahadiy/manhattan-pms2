@@ -1,3 +1,5 @@
+import {practiceMatch} from './building-practice.mjs';
+import {bonKey,isoDay} from './cycle.mjs';
 import {dateJakarta,dateKey,money} from './domain.mjs';
 import {dateLabel,periodLabel,normalizeCode} from './operations.mjs';
 import {invoiceNumber} from './invoice-print.mjs';
@@ -50,6 +52,47 @@ function history(items,view,E){
       (items.length?'Tidak ada bon yang cocok.':'Belum ada bon layanan.')+'</p>');
 }
 
+const asNumber=value=>Number(String(value).replace(',','.'));
+function slip(db,t,E){
+  const item=db.items.find(i=>i.code===t.code);
+  return '<span><strong>Unit '+E(t.lot)+'</strong> · '+E(dateLabel(t.date))+'</span>'+
+    '<b>Bon '+E(t.number)+'</b><span>'+E(item?.description||t.code)+' · '+E(formatQty(asNumber(t.qty)))+' '+E(item?.quantityUnit)+'</span>';
+}
+function practiceBons(ui){
+  const {db,E,period}=ui, tasks=db.practice?.building?.bons;
+  if(!tasks||!writable(ui)||db.practice.period!==period)return '';
+  const cards=tasks.map((t,n)=>{
+    const state=practiceMatch(db,'hk',t);
+    const contents=slip(db,t,E);
+    if(state==='done')return '<div class="bon-slip complete">'+contents+'<strong>✓ Tercatat</strong></div>';
+    if(state==='wrong')return '<div class="bon-slip wrong">'+contents+'<strong>Periksa bon bersama Finance</strong></div>';
+    return '<button type="button" class="bon-slip" data-bon="task" data-key="'+n+'">'+contents+'<strong>Catat bon →</strong></button>';
+  });
+  return '<section class="bon-exercise"><h2>Bon fisik latihan</h2><p>Pilih bon mana saja. Unit dan tanggal mengikuti bon. Salin nomor persis, pilih layanan dan isi jumlahnya.</p>'+
+    '<div class="input-tasks">'+cards.join('')+'</div></section>';
+}
+
+// During practice validate the source slip before the real write, including
+// submissions from the ordinary entry screen and TR's unit profile.
+export function submitBon(db,entry,actor,role,task){
+  const tasks=db.practice?.building?.bons;
+  if(tasks){
+    const unit=normalizeCode(entry.lot);
+    const reference=tasks.find(t=>bonKey(t.number)===bonKey(entry.number));
+    const pending=tasks.find(t=>normalizeCode(t.lot)===unit&&practiceMatch(db,'hk',t)!=='done'&&
+      entry.lines.some(l=>l.code===t.code));
+    const expected=task||reference||pending;
+    if(expected){
+      if(unit!==normalizeCode(expected.lot))throw Error('Bon latihan '+expected.number+' untuk unit '+expected.lot+'. Periksa nomor unit.');
+      if(isoDay(entry.date)!==expected.date)throw Error('Tanggal pada bon latihan ini '+dateLabel(expected.date)+'.');
+      if(entry.number!==expected.number)throw Error('Salin nomor bon latihan persis seperti contoh, termasuk nol di depan dan tanda baca.');
+      if(entry.lines.length!==1||entry.lines[0].code!==expected.code||asNumber(entry.lines[0].qty)!==asNumber(expected.qty))
+        throw Error('Cocokkan jenis layanan dan jumlah dengan bon latihan '+expected.number+'.');
+    }
+  }
+  return saveBon(db,entry,actor,role);
+}
+
 export function bonPage(ui){
   const {db,role,E,bonView:view}=ui;
   if(!visible(role))return '';
@@ -58,20 +101,21 @@ export function bonPage(ui){
     [...new Set(values)].filter(Boolean).sort().reverse().map(v=>'<option value="'+E(v)+'"'+(v===current?' selected':'')+'>'+E(fmt(v))+'</option>').join('');
   return '<section class="panel bon-list"><div class="panel-title"><div><h1>Bon layanan</h1>'+
     '<p>Pilih nomor bon untuk memeriksa rincian dan invoice. Tarif contoh dapat diubah di Master Data.</p></div>'+(writable(ui)?addButton:'')+'</div>'+
-    '<div class="bon-filters"><label>Nomor bon atau unit<input type="search" id="bon-find" autocomplete="off" placeholder="Cari bon atau unit" value="'+E(view.query||'')+'"></label>'+
+    practiceBons(ui)+'<div class="bon-filters"><label>Nomor bon atau unit<input type="search" id="bon-find" autocomplete="off" placeholder="Cari bon atau unit" value="'+E(view.query||'')+'"></label>'+
     '<label>Bulan invoice<select id="bon-month">'+options([...rows.map(b=>b.period),ui.period,view.period],view.period,'Semua bulan',periodLabel)+'</select></label>'+
     '<label>Status<select id="bon-state">'+options([...rows.map(b=>b.status),view.status],view.status,'Semua status')+'</select></label>'+
     '<button type="button" data-bon="clear">Hapus filter</button></div>'+
     '<div id="bon-results">'+history(rows,view,E)+'</div></section>';
 }
 
-function openTicket(ui,initialLot){
+function openTicket(ui,initialLot,task){
   const {db,role,actor,modal,dialog,E,input,select,dateField,finish}=ui;
   if(!writable(ui))throw Error('Hanya Housekeeping atau TR yang dapat mencatat bon.');
   const practice=db.practice?.normal;
-  const serviceDay=practice?dateLabel(bonWindow(db.practice.period).end):dateJakarta();
-  const unit=initialLot||practice?.lot||'';
-  const body=input('lot','Unit',unit,{required:true,attrs:'list="bon-lots" placeholder="Q7A" autocomplete="off"'})+
+  const serviceDay=task?dateLabel(task.date):practice||db.practice?.building?dateLabel(bonWindow(db.practice.period).end):dateJakarta();
+  const unit=task?.lot||initialLot||practice?.lot||'';
+  const body=(task?'<div class="wide bon-slip example">'+slip(db,task,E)+'</div>':'')+
+    input('lot','Unit',unit,{required:true,attrs:task?'readonly':'list="bon-lots" placeholder="Q7A" autocomplete="off"'})+
     dateField('date','Tanggal layanan',serviceDay)+
     '<datalist id="bon-lots">'+db.units.map(u=>'<option value="'+E(u.lot)+'"></option>').join('')+'</datalist>'+
     input('number','Nomor bon', '',{wide:true,required:true,attrs:'maxlength="64" placeholder="Salin persis dari bon fisik, termasuk nol di depan" autocomplete="off" autocapitalize="off" spellcheck="false"'})+
@@ -81,13 +125,14 @@ function openTicket(ui,initialLot){
     '<div>Total bon <strong id="bon-total" aria-live="polite"></strong></div></div>';
   modal('Catat bon layanan',body,async values=>{
     const lines=lineRows().map(row=>({code:row.querySelector('select').value,qty:row.querySelector('input').value}));
-    const result=saveBon(db,{lot:values.lot,number:values.number,date:values.date,lines},actor,role);
+    const result=submitBon(db,{lot:values.lot,number:values.number,date:values.date,lines},actor,role,task);
     Object.assign(ui.bonView,{page:1,query:'',period:'',status:''});
     await finish('Bon '+result.number+' · '+result.lot+' · '+money(result.total)+' tersimpan untuk invoice '+periodLabel(result.period)+'.');
   },'Simpan bon');
   const form=dialog.querySelector('form');
   const lot=form.elements.namedItem('lot'), date=form.elements.namedItem('date');
   const host=form.querySelector('#bon-lines'), add=form.querySelector('#bon-add');
+  if(task){date.readOnly=true;add.hidden=true;}
   const periodHint=form.querySelector('#bon-window'), total=form.querySelector('#bon-total');
   let index=0;
   const lineRows=()=>[...host.querySelectorAll('.bon-entry')];
@@ -126,7 +171,7 @@ function openTicket(ui,initialLot){
   function append(){
     const id=++index;
     host.insertAdjacentHTML('beforeend','<div class="bon-entry">'+select('item'+id,'Layanan',[['','Pilih layanan'],...choices])+
-      input('qty'+id,'Jumlah','1',{required:true,attrs:'inputmode="numeric" autocomplete="off"'})+
+      input('qty'+id,'Jumlah',task?'':'1',{required:true,attrs:'inputmode="numeric" autocomplete="off"'})+
       '<button type="button" class="danger">Hapus</button><span class="bon-rate"></span><strong class="bon-price"></strong></div>');
     const row=host.lastElementChild;
     row.querySelector('button').onclick=()=>{row.remove();refresh();add.focus();};
@@ -145,6 +190,12 @@ function openTicket(ui,initialLot){
 
 export function bonAction({bon,key},ui){
   if(!visible(ui.role))throw Error('Akses bon tidak tersedia.');
+  if(bon==='task'){
+    const task=ui.db.practice?.building?.bons[Number(key)];
+    if(!task||ui.db.practice.period!==ui.period||practiceMatch(ui.db,'hk',task)!=='missing')
+      throw Error('Periksa kembali bon latihan yang belum dicatat.');
+    return openTicket(ui,task.lot,task);
+  }
   if(bon==='new')return openTicket(ui,key);
   const view=ui.bonView;
   if(bon==='clear'){

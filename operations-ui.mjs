@@ -32,7 +32,7 @@ const profileCols=[col('Tanggal lahir',r=>o.dateLabel(r.dob)),col('Jenis kelamin
   col('Alamat','address'),col('KTP (fiktif)','citizenId'),col('NPWP (fiktif)','taxId')];
 const ownershipActions=[['person-edit','Ubah Profil','✎'],['member-add','Tambah Anggota','＋'],['person-details','Lihat Profil / Keluarga','◉'],['person-end','Terminate Lot','✓']];
 // Keep the original recipient on historical invoices, even after a sale or tenant change.
-export function accountRows(db,asOf=db.practice?.normal?.day||d.dateKey(d.dateJakarta())) {
+export function accountRows(db,asOf=db.practice?.normal?.day||db.practice?.building?.day||d.dateKey(d.dateJakarta())) {
   const map=new Map(), banks=new Map((db.accountVAs||[]).map(v=>[v.id,v.banks]));
   function account(lot,recipient,party='Pemilik'){
     const id=JSON.stringify([lot,recipient,party]);

@@ -6,7 +6,7 @@ import {invoiceNumber} from './invoice-print.mjs';
 import {outcomes} from './collections.mjs';
 
 const access=role=>role==='cs'||role==='master';
-const dateOf=db=>db.practice?.normal?.day||dateKey(dateJakarta());
+const dateOf=db=>db.practice?.normal?.day||db.practice?.building?.day||dateKey(dateJakarta());
 const names=p=>[p.name,...p.household||[],...(p.members||[]).map(m=>m.name)];
 const join=parts=>parts.filter(Boolean).join(' · ');
 const stamp=iso=>iso&&Number.isFinite(Date.parse(iso))?dateTimeLabel(iso):'';

@@ -1,3 +1,4 @@
+import {usesReports,buildingUnit,departmentStatus} from './readiness.mjs';
 import {dateKey,dateJakarta} from './domain.mjs';
 import {billingByLot,routinePreview,issueRoutine,outstanding,activeInvoices,coversComponent,chargeRows,normalizeCode,pay} from './operations.mjs';
 import {allocateBank,previewAllocation,bankPending,debtorKey} from './bank.mjs';
@@ -7,7 +8,7 @@ const fail=reason=>{throw Error(reason);};
 function authorize(actor,role){
   if(!actor?.trim()||!['master','fin'].includes(role))fail('Hanya Finance atau GM yang dapat memproses tagihan.');
 }
-export const asOf=db=>db.practice?.normal?.day||dateKey(dateJakarta());
+export const asOf=db=>db.practice?.normal?.day||db.practice?.building?.day||dateKey(dateJakarta());
 const sum=(rows,value)=>rows.reduce((n,r)=>n+value(r),0);
 function holds(db){
   const blocked=new Set(db.requests.filter(r=>r.kind==='dispute'&&!r.closedDate).map(r=>r.invoiceId));
@@ -25,7 +26,7 @@ export function routineRows(db,period,lot=''){
   const rows=[];
   for(const [key,unit] of byLot){
     const u=unit.units[0];
-    if(lot?key!==lot:!u.name&&!unit.invoices.length&&!unit.meters.length&&!unit.charges.length&&!unit.contracts.length&&!unit.people.length&&!unit.orders.length)continue;
+    if(lot?key!==lot:!(usesReports(db)&&buildingUnit(u))&&!u.name&&!unit.invoices.length&&!unit.meters.length&&!unit.charges.length&&!unit.contracts.length&&!unit.people.length&&!unit.orders.length)continue;
     const preview=routinePreview(unit,key,period);
     const issued=activeInvoices(unit,key,period);
     const prior=previous(unit,period,held);
@@ -59,7 +60,7 @@ export function issueMonthly(db,period,selected,actor,role){
   const issued=issueRoutine(db,period,chosen.map(r=>r.lot),actor,role);
   const seen=new Set();
   for(const i of issued){
-    if(db.practice?.normal&&period===db.practice.period)i.issuedAt=asOf(db)+'T01:00:00.000Z';
+    if((db.practice?.normal||db.practice?.building)&&period===db.practice.period)i.issuedAt=asOf(db)+'T01:00:00.000Z';
     const key=debtorKey(i);
     if(seen.has(key))continue;
     seen.add(key);
@@ -122,4 +123,47 @@ export function settleTransfer(db,id,bankId,actor,role){
   const match=exactTransfer(db,i,actor,role);
   if(!match||match.entry.id!==bankId)fail('Mutasi tidak lagi cocok. Buka Rekonsiliasi bank.');
   return allocateBank(db,bankId,{...match.input,verified:true,signature:match.plan.signature},actor,role);
+}
+
+// Always run against the physical building. A search narrows only the review
+// list, never the scope of the action or its visible amount.
+export function buildingRun(db,period){
+  if(!usesReports(db))throw Error('Pilih ruang kerja atau latihan 308 unit.');
+  const hk=departmentStatus(db,period,'hk'),eng=departmentStatus(db,period,'eng');
+  const rows=routineRows(db,period).filter(r=>buildingUnit(r.unit));
+  const held=[],ready=[],waiting=[],complete=[];
+  const byLot=new Map();
+  for(const e of [...hk.exceptions,...eng.exceptions]){
+    const reasons=byLot.get(e.lot)||[];
+    reasons.push(e.reason);byLot.set(e.lot,reasons);
+  }
+  for(const r of rows){
+    const e=byLot.get(r.lot)||[],p=r.preview;
+    if(r.complete){complete.push(r);continue;}
+    if(!r.owner)e.unshift('Data pemilik belum lengkap');
+    if(p.reviewEarlier?.length)e.push('Periksa layanan bulan sebelumnya');
+    if(r.group==='split')e.push('Penanggung terpisah');
+    if(!e.length&&r.group==='ready'&&p.ready&&p.invoiceCount===1&&r.total>0){ready.push(r);continue;}
+    if(!e.length&&p.handoff&&r.reason===p.handoff&&(!hk.report||!eng.report)){
+      r.group='waiting';waiting.push(r);continue;
+    }
+    const duplicate=e.length&&['Meter belum ada','Tinjau SPV','Lengkapi penghuni','Lengkapi pemilik'].includes(r.reason);
+    if(!duplicate&&r.reason&&r.reason!==p.handoff&&!e.includes(r.reason))e.push(r.reason);
+    r.reason=e.join(' · ')||'Periksa jumlah tagihan';
+    r.group='held';held.push(r);
+  }
+  const amount=sum(ready,r=>r.total);
+  // The reviewed lot set and all billable values must still agree at click time.
+  const token=JSON.stringify([period,hk.report?.at,eng.report?.at,ready.map(r=>[r.lot,r.preview,r.prior])]);
+  return {period,hk,eng,rows,held,ready,waiting,complete,amount,token};
+}
+export function issueBuilding(db,period,token,actor,role){
+  authorize(actor,role);
+  const plan=buildingRun(db,period);
+  if(!token||plan.token!==token)fail('Data tagihan berubah. Periksa kembali unit siap dan totalnya.');
+  if(!plan.ready.length||!plan.hk.report||!plan.eng.report)fail('Belum ada unit siap. Periksa penyerahan HK dan Engineering.');
+  const issued=issueMonthly(db,period,plan.ready,actor,role);
+  db.audit.push({event:'terbit massal',entity:period,period,actor,at:new Date().toISOString(),count:issued.length,
+    amount:plan.amount,hk:plan.hk.report.at,engineering:plan.eng.report.at,skipped:plan.held.length+plan.waiting.length});
+  return issued;
 }

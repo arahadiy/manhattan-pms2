@@ -58,3 +58,26 @@
   .bon-sum div {display:flex;justify-content:space-between;width:100%}
   #dialog:has(#bon-lines) input,#dialog:has(#bon-lines) select {font-size:16px}
 }
+
+/* The two departments use the same three-up practice layout. */
+.input-tasks {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem;margin:.8rem 0}
+.bon-exercise {padding:.9rem 1rem 0;border-bottom:1px solid var(--line)}
+.bon-exercise h2,.reading-exercise h2 {font-size:1.17rem;color:var(--deep);margin-bottom:.15rem}
+.bon-exercise p {font-size:1rem;color:var(--muted)}
+.bon-slip,.reading-slip {
+  display:grid;align-content:start;gap:.3rem;padding:.8rem .95rem;text-align:left;
+  border-radius:var(--radius);font-size:1.05rem;font-weight:400;overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+.bon-slip {border:1px dashed #b89865;background:#fffaf0;color:#5f400c}
+.bon-slip b,.reading-slip b {font-size:1.17rem}
+.input-tasks strong:last-child {margin-top:.25rem;color:var(--green)}
+.input-tasks .complete {color:#436c53;background:var(--pale);border:1px solid var(--line)}
+.input-tasks .wrong strong:last-child {color:#8a4009}
+.bon-slip.example,.reading-slip.example {gap:.15rem;padding:.6rem .85rem}
+@media(max-width:680px){
+  .input-tasks {grid-template-columns:1fr;gap:.5rem}
+  .input-tasks :is(.bon-slip,.reading-slip) {position:relative;gap:.08rem;padding:.65rem}
+  .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) strong:last-child {position:absolute;right:.65rem;top:.45rem}
+  .input-tasks :is(.bon-slip,.reading-slip):not(.wrong) span:first-child {padding-right:7.8rem}
+}

@@ -1,3 +1,6 @@
+import {usesReports} from './readiness.mjs';
+import {runSummary} from './readiness-ui.mjs';
+import {buildingRun} from './monthly.mjs';
 import {billingCycle} from './cycle.mjs';
 import {money,dateTimeLabel} from './domain.mjs';
 import {periodLabel,dateLabel,outstanding,invoiceStatus,unitSearch,normalizeCode} from './operations.mjs';
@@ -5,7 +8,7 @@ import {invoiceNumber,invoicePrint} from './invoice-print.mjs';
 import {invoiceLines} from './operations-ui.mjs';
 import {routineRows,issueMonthly,markDelivered,retractDelivery,payFull,asOf,exactTransfer} from './monthly.mjs';
 
-const title={all:'Semua',ready:'Siap terbit',unsent:'Belum ada catatan kirim',unpaid:'Menunggu bayar',paid:'Lunas',split:'Penerima terpisah',held:'Perlu diperiksa'};
+const title={waiting:'Menunggu tim',issued:'Sudah terbit',all:'Semua',ready:'Siap terbit',unsent:'Belum ada catatan kirim',unpaid:'Menunggu bayar',paid:'Lunas',split:'Penerima terpisah',held:'Perlu diperiksa'};
 const act=(E,action,label,key='',primary=false)=>'<button type="button" class="button '+(primary?'primary':'')+'" data-monthly="'+action+'" data-key="'+E(key)+'">'+E(label)+'</button>';
 const total=rows=>rows.reduce((n,r)=>n+r.total,0);
 const nav=(screen,label)=>'<button type="button" data-screen="'+screen+'">'+label+'</button>';
@@ -32,25 +35,25 @@ export function normalGuide(db,role,E){
 }
 function search(rows,view){
  const q=normalizeCode(view.query);
- return rows.filter(r=>(view.filter==='all'||view.filter===r.group)&&(!q||unitSearch(r.unit,view.query)||normalizeCode(r.name).includes(q)||r.issued.some(i=>normalizeCode(i.recipient).includes(q))));
+ return rows.filter(r=>(view.filter==='all'||view.filter===r.group||view.filter==='issued'&&r.complete)&&(!q||unitSearch(r.unit,view.query)||normalizeCode(r.name).includes(q)||r.issued.some(i=>normalizeCode(i.recipient).includes(q))));
 }
 function listBody(db,period,E,view,rows){
  const found=search(rows,view), batch=found.filter(r=>r.group==='ready'&&!r.preview.reviewEarlier?.length);
  const issued=found.flatMap(r=>r.issued);
  return '<div class="month-actions month-bulk">'+
- (batch.length?act(E,'batch','Terbitkan '+batch.length+' unit siap · '+money(total(batch)),'',true):'')+
+ (!usesReports(db)&&batch.length?act(E,'batch','Terbitkan '+batch.length+' unit siap · '+money(total(batch)),'',true):'')+
  (issued.length?act(E,'print-batch','Cetak '+issued.length+' invoice terbit'):'')+
  '<span>'+found.length+' unit ditampilkan</span></div>'+
  (found.length?'<div class="month-list">'+found.map(r=>{
    const p=r.preview;
-   const info=r.preview.reviewEarlier?.length?'Periksa layanan bulan sebelumnya':r.complete?r.issued.length+' invoice · sisa '+money(r.left):p.ready?
+   const info=r.group==='held'?r.reason:r.preview.reviewEarlier?.length?'Periksa layanan bulan sebelumnya':r.complete?r.issued.length+' invoice · sisa '+money(r.left):p.ready?
     ('IPL & utilitas'+(p.charges.length?' · '+p.charges.length+' layanan':'')+(p.penalty?' · denda':'')+(p.multiple?' · '+p.invoiceCount+' invoice':'')):r.reason;
    return '<button type="button" class="month-row" data-monthly="lot" data-key="'+E(r.lot)+'"><strong>'+E(r.lot)+'</strong><span>'+E(r.name)+'<small>'+E(info)+'</small></span>'+
       showStatus(r,E)+'<strong class="month-money">'+(r.total===null?'—':money(r.total))+'</strong></button>';
- }).join('')+'</div>':'<p class="month-pad">Tidak ada unit yang cocok untuk pilihan ini.</p>');
+ }).join('')+'</div>':'<p class="month-pad">'+(view.filter==='held'&&!view.query?'Tidak ada unit yang perlu diperiksa.':'Tidak ada unit yang cocok untuk pilihan ini.')+'</p>');
 }
 export function refreshList(db,period,E,view){
- document.getElementById('month-results').innerHTML=listBody(db,period,E,view,routineRows(db,period));
+ document.getElementById('month-results').innerHTML=listBody(db,period,E,view,usesReports(db)?buildingRun(db,period).rows:routineRows(db,period));
 }
 function priorInfo(r,E){
  if(!r.prior.length)return '';
@@ -99,7 +102,7 @@ function detailBody(r,ui){
      (r.complete?'':((r.pendingServices.length||p.charges.length)?'<section class="month-box"><h2>Layanan belum ditagih</h2>'+lines(E,{kind:'OT',charges:r.pendingServices.length?r.pendingServices:p.charges})+'</section>':'')+'<div class="notice"><b>'+E(r.reason)+'</b><div class="month-actions">'+
         (r.pendingServices.length?act(E,'separate','Tagih layanan susulan','ot'):'')+
         (r.missing.length===1?act(E,'separate','Periksa komponen tersisa',r.missing[0]):'')+
-        (/draf/i.test(r.reason)?nav('drafts','Buka draf'):/meter|SPV/i.test(r.reason)?nav('meters','Periksa meter'):nav('ipl','Penagihan terpisah'))+'</div></div>')+
+        (p.handoff?nav('bons','Riwayat bon')+nav('meters','Periksa meter'):/draf/i.test(r.reason)?nav('drafts','Buka draf'):/meter|SPV/i.test(r.reason)?nav('meters','Periksa meter'):nav('ipl','Penagihan terpisah'))+'</div></div>')+
       r.issued.map(i=>billCard(i,ui)).join('')+priorInfo(r,E))+
     '<div class="month-actions">'+act(E,'back','Semua unit')+
     (training?roleBtn('cs','Lihat sebagai TR',E(r.lot)):'')+
@@ -108,13 +111,17 @@ function detailBody(r,ui){
 export function monthlyPanel(ui){
  const {db,period,E,monthView:view}=ui;
  if(view.lot){
-   const row=routineRows(db,period,view.lot)[0];
+   const row=(usesReports(db)?buildingRun(db,period).rows.find(r=>r.lot===view.lot):null)||routineRows(db,period,view.lot)[0];
    if(row)return '<section class="panel monthly">'+detailBody(row,ui)+'</section>';
  }
- const rows=routineRows(db,period);
- return '<section class="panel monthly"><div class="panel-title"><div><h1>Tagihan bulanan</h1><p>Pilih unit untuk melihat seluruh biaya. Penerbitan massal hanya mencakup unit siap dengan satu penerima.</p></div></div>'+
- '<div class="month-pad"><div class="month-actions"><input aria-label="Cari unit atau nama" type="search" placeholder="Cari unit atau nama" id="month-query" value="'+E(view.query)+'">'+
- '<select aria-label="Status tagihan" id="month-filter">'+Object.entries(title).map(([k,v])=>'<option value="'+k+'" '+(k===view.filter?'selected':'')+'>'+v+' ('+(k==='all'?rows:rows.filter(r=>r.group===k)).length+')</option>').join('')+'</select></div>'+
+ const plan=usesReports(db)?buildingRun(db,period):null;
+ const rows=plan?.rows||routineRows(db,period);
+ view.runToken=plan?.token;
+ const groups=plan?['held','waiting','ready','issued','unsent','unpaid','paid','all']:['all','ready','unsent','unpaid','paid','split','held'];
+ const intro=plan?rows.length+' unit · Periksa pengecualian sebelum menerbitkan tagihan.':'Pilih unit untuk melihat seluruh biaya. Penerbitan massal hanya mencakup unit siap dengan satu penerima.';
+ return '<section class="panel monthly"><div class="panel-title"><div><h1>Tagihan bulanan</h1><p>'+intro+'</p></div></div>'+
+ '<div class="month-pad">'+(plan?runSummary(plan,E):'')+'<div class="month-actions"><input aria-label="Cari unit atau nama" type="search" placeholder="Cari unit atau nama" id="month-query" value="'+E(view.query)+'">'+
+ '<select aria-label="Status tagihan" id="month-filter">'+groups.map(k=>[k,title[k]]).map(([k,v])=>'<option value="'+k+'" '+(k===view.filter?'selected':'')+'>'+v+' ('+(k==='all'?rows:k==='issued'?rows.filter(r=>r.complete):rows.filter(r=>r.group===k)).length+')</option>').join('')+'</select></div>'+
  '<div id="month-results">'+listBody(db,period,E,view,rows)+'</div></div></section>';
 }
 
@@ -123,6 +130,15 @@ export async function monthlyAction(data,ui){
  const {db,period,actor,role,monthView:view,modal,E,detail,select,input,dateField,finish,redraw,printInvoice}=ui;
  if(!['fin','master'].includes(role))throw Error('Hanya Finance atau GM.');
  const {monthly:a,key}=data;
+ if(a==='print-building'){
+   const issued=buildingRun(db,period).complete.flatMap(r=>r.issued);
+   if(!issued.length)throw Error('Belum ada invoice selesai.');
+   return printInvoice(issued[0],issued.map(i=>invoicePrint(db,i,E)).join(''));
+ }
+ if(a==='building')return ui.issueWhole(view.runToken);
+ if(a==='filter'&&Object.hasOwn(title,key)){
+   view.filter=key;view.query='';return redraw();
+ }
  if(a==='lot'||a==='back'){
    view.lot=a==='lot'?key:'';
    return redraw();
@@ -130,7 +146,8 @@ export async function monthlyAction(data,ui){
  if(a==='prior')return ui.changePeriod(key);
  if(a==='separate')return ui.openComponent(view.lot,key);
  if(a==='batch'||a==='print-batch'){
-   const found=search(routineRows(db,period),view);
+   if(usesReports(db)&&a==='batch')throw Error('Gunakan penerbitan gedung di Tagihan bulanan.');
+   const found=search(usesReports(db)?buildingRun(db,period).rows:routineRows(db,period),view);
    if(a==='print-batch'){
      const issued=found.flatMap(r=>r.issued);
      if(!issued.length)throw Error('Tidak ada invoice aktif.');

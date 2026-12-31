@@ -1,4 +1,15 @@
-# Manhattan PMS v2.8.0
+# Manhattan PMS v2.9.0
+
+## Latihan 308 unit
+
+Pilih Housekeeping, Engineering atau Finance di bagian **Latihan 308 unit**. Mulai dari peran mana saja, lalu pindah lewat tombol di atas tanpa keluar dari latihan. Ada 305 unit dengan meter lengkap dan tiga unit untuk dilatih. Angka, tanggal dan nomor bon contoh berubah saat **Acak Ulang**. Data latihan hanya tersimpan di tab itu.
+
+1. **HK** memilih tiga bon fisik dalam urutan bebas. Salin nomor, pilih layanan dan isi jumlah. Tanggal mengikuti bon. Klik **Serahkan ke Finance**, masukkan jumlah nomor bon aktif yang diserahkan, termasuk input TR, dan centang konfirmasi. Unit tanpa layanan tidak perlu diisi satu per satu. Catat pengecualian bila ada unit yang belum selesai.
+2. **Engineering** menyalin dua angka akhir dari catatan lapangan setiap unit. Angka awal diambil dari bulan sebelumnya. Pilih **Serahkan ke Finance**. Unit dengan data kosong atau anomali menunggu pemeriksaan.
+3. **Finance → Tagihan bulanan** menunjukkan petugas, waktu penyerahan, unit siap, unit yang menunggu tim, unit yang perlu diperiksa dan unit selesai. Daftar awal hanya menampilkan pengecualian. Tekan **Terbitkan semua … invoice siap** satu kali. Tidak ada pesan yang dikirim. Setelah kekurangan dilengkapi, tim terkait menyerahkan ulang. Penerbitan berikutnya hanya memproses unit siap yang belum terbit.
+4. Untuk langsung menguji penerbitan penuh dari halaman masuk, pilih **Coba Finance dengan 308 unit siap**. Setelah terbit, **Cetak … invoice / PDF** membuka dialog cetak untuk seluruh unit selesai.
+
+Di luar latihan, gunakan kode ruang bersama yang sama di semua perangkat uji. Serah data dibuka mulai tanggal 20 sesuai periode sumber. TR dapat membantu mencatat bon, tetapi HK yang menyerahkan rekap. Setiap perubahan bon atau meter setelah penyerahan menahan unit terkait hingga tim bersangkutan menyerahkan ulang. Verifikasi jumlah dan kecocokan bon fisik tetap tanggung jawab HK. Latihan Q7A dan latihan lanjutan tetap terpisah untuk menguji alur khusus.
 
 ## Latihan bulanan
 
@@ -22,7 +33,7 @@ Tanggal tagihan latihan mengikuti tanggal hari ini atau tanggal 10, mana yang le
 ## Penagihan rutin
 
 - **Finance → Tagihan bulanan** menghitung biaya otomatis per unit. Jika penanggung sama, layanan tercatat, paket aktif dan WO berbayar yang selesai serta dikonfirmasi ikut dalam satu invoice. Layanan lama yang belum ditagih dari periode terbuka dapat ikut bila pemilik terverifikasi. Bila ada masalah, periksa bulan asal.
-- Tinjau unit dengan pergantian penghuni atau penanggung terpisah satu per satu. Konfirmasi massal hanya berlaku untuk unit siap yang tampil sesuai filter. Periksa nominal sebelum menerbitkan. Invoice yang terbit dapat dicetak ulang.
+- Tinjau unit dengan pergantian penghuni atau penanggung terpisah satu per satu. Tombol penerbitan gedung mencakup seluruh unit siap dari 308 unit, meski daftar sedang difilter. Empat akun contoh lama tetap bisa dibuka terpisah. Periksa nominal sebelum menerbitkan. Invoice yang terbit dapat dicetak ulang.
 - Saldo terdahulu yang memenuhi syarat ditampilkan saat terbit untuk penanggung yang sama. Piutang tetap ada di invoice asal. Pakai **Rekonsiliasi bank** untuk satu pembayaran atas beberapa tagihan.
 - Kirim di luar aplikasi, lalu pilih **Catat pengiriman** dan cantumkan referensi bukti kirim. Status ini berdasarkan konfirmasi petugas. Hanya Master dapat mengoreksi catatan kirim dengan alasan. Situs demo hanya untuk data fiktif.
 - **Cocokkan & lunasi** tersedia jika satu mutasi impor memiliki keterangan persis nomor invoice, jumlahnya sama dengan sisa tagihan dan alokasi ke invoice itu valid. Periksa mutasi dahulu. **Catat pelunasan** dipakai untuk pembayaran yang belum diimpor.
