@@ -11,9 +11,10 @@ export function reviewForm(db,r,{modal,detail,select,input,textarea,finish,actor
     detail('Ditangani oleh',c.by)+detail('Tindakan',c.action)+detail('Petugas konfirmasi',actor)+
     (attach?'<div class="wide">Sebelum · '+attach(c.beforePhoto)+'<br>Sesudah · '+attach(c.photo)+'</div>':'')+
     '<p class="notice wide">Hubungi penghuni sebelum mencatat hasil. Jika belum ada jawaban, pilih Batal. Tagihan WO menunggu konfirmasi penghuni.</p>'+
+    (r.escalated?'<p class="wide notice warn">Tunggu arahan GM sebelum menutup laporan. Jika perlu, WO tetap dapat dibuka ulang.</p>':'')+
     input('contact','Nama penghuni yang dihubungi','',{required:true})+
     select('via','Cara menghubungi',[['','Pilih…'],...channels])+
-    select('decision','Hasil konfirmasi',[['','Pilih…'],['confirm','Sudah selesai · Tutup laporan'],['reopen','Belum selesai · Buka ulang WO']])+
+    select('decision','Hasil konfirmasi',[['','Pilih…'],...(r.escalated?[]:[['confirm','Sudah selesai · Tutup laporan']]),['reopen','Belum selesai · Buka ulang WO']])+
     textarea('note','Catatan penghuni atau alasan buka ulang','',true);
   return modal('Konfirmasi Penghuni · '+r.id,body,v=>{
     reviewWO(db,r.id,v,actor,role);

@@ -119,8 +119,9 @@ function nextId(rows, prefix, width = 4) {
 
 // The report date determines the receiving desk. Historical demo units may have only a boolean.
 export const beforeHandover=(unit,date)=>!unit?.str||Boolean(unit.strDate&&dateKey(date)<unit.strDate);
-export const isReferral=(db,r)=>!r.woId&&beforeHandover(findUnit(db,r.lot),r.date);
+export const isReferral=(db,r)=>!r.direct&&!r.woId&&beforeHandover(findUnit(db,r.lot),r.date);
 function assertCS(db,r){
+  requireThat(!r.direct,'Laporan ini ditangani langsung tanpa WO.');
   requireThat(!r.referredTo&&!isReferral(db,r),'Unit belum STR pada tanggal laporan. Pilih Rujuk ke Developer/CR.');
 }
 export function resolveReferral(db,id,input,actor){
@@ -129,12 +130,14 @@ export function resolveReferral(db,id,input,actor){
   const date=needDate(input.date,'Tanggal konfirmasi');
   requireThat(dateKey(date)>=dateKey(r.date)&&dateKey(date)<=dateKey(dateJakarta()),'Periksa tanggal konfirmasi Developer/CR.');
   const resolution={date,contact:need(input.contact,'PIC Developer/CR'),note:need(input.note,'Catatan'),actor:need(actor,'Petugas'),at:new Date().toISOString()};
+  if(!r.pic||r.pic==='Tim Developer/CR')r.pic=resolution.contact;
   Object.assign(r,{resolution,status:'Diterima Developer/CR'});
   return r;
 }
 function refer(db,r,actor){
   const records=db.referrals??=[];
-  const record={...r,id:nextId(records,'CR'),sourceId:r.id||'',status:'Menunggu Developer/CR',recordedBy:actor||'',recordedAt:new Date().toISOString()};
+  const record={...r,dept:'Developer/CR',direct:true,id:nextId(records,'CR'),sourceId:r.id||'',status:'Menunggu Developer/CR',recordedBy:actor||'',recordedAt:new Date().toISOString()};
+  if(r.events)record.events=[...r.events];
   records.unshift(record);
   return record;
 }
@@ -145,9 +148,11 @@ export function referOld(db,id,actor){
   r.referredTo=record.id;
   return record;
 }
-export function addRequest(db, input,actor) {
+// Validate a resident intake without changing the request or referral lists.
+// Invoice enquiries may predate handover and are filed with Finance separately.
+export function requestRow(db,input) {
   const lot = findUnit(db,input.lot).lot;
-  requireThat(['Pemilik','Penyewa'].includes(input.reporter),'Pilih status pelapor.');
+  requireThat(['Pemilik','Penyewa','Penghuni'].includes(input.reporter),'Pilih status pelapor.');
   const row = {
     id: nextId(db.requests,'TR'), date: needDate(input.date,'Tgl Laporan'), lot,
     name: need(input.name,'Nama pelapor'), reporter: input.reporter, agent: clean(input.agent),
@@ -156,6 +161,10 @@ export function addRequest(db, input,actor) {
     attachment: input.attachment || null, status: statuses[0], verifiedDate: '', verifiedBy: '',
     dept:'', woId:'', closedBy:'', closedDate:'',
   };
+  return row;
+}
+export function addRequest(db,input,actor) {
+  const row=requestRow(db,input);
   if(isReferral(db,row))return refer(db,{...row,id:''},actor);
   db.requests.unshift(row);
   return row;
@@ -216,6 +225,7 @@ export function addWO(db,input,role) {
 // Why a WO cannot be made from this request yet ('' when it can). Shared by the form and createWO.
 export function woBlocker(request) {
   if (!request) return 'Pilih baris terlebih dahulu.';
+  if (request.direct) return 'Laporan ini ditangani langsung tanpa WO.';
   if (request.referredTo) return 'Laporan sudah dirujuk ke Developer/CR.';
   if (request.woId) return `Laporan ini sudah memiliki WO ${request.woId}.`;
   if (request.status !== statuses[2] || !request.dept) return 'Verifikasi dan teruskan laporan (WO TO ENG / WO TO CS) sebelum membuat WO.';
@@ -396,6 +406,7 @@ export function reviewWO(db,requestId,input,actor,role) {
   requireThat(!db.invoices?.some(i=>!i.voided&&i.charges?.some(c=>c.reference===order.id||c.id?.startsWith(order.id+'-'))),
     'WO sudah ditagih. Periksa tagihan bersama Finance sebelum melanjutkan.');
   const {decision}=input;
+  requireThat(decision!=='confirm'||!request.escalated,'Tunggu arahan GM sebelum menutup laporan.');
   requireThat(['confirm','reopen'].includes(decision),'Pilih hasil konfirmasi penghuni.');
   const now=new Date(), at=now.toISOString();
   const entry={

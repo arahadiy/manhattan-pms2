@@ -30,7 +30,7 @@ test('legacy room migrates on save, keeps its proof and isolates other rooms',as
  const data='data:text/plain;base64,QQ==';
  state.requests[0].attachment={name:'contoh.txt',data};
  const legacy=(method,revision)=>send('/api/demo-room',{method,headers:{
-  Authorization:'Bearer '+code,'X-PMS-Workflow':'3','Content-Type':'application/json'
+  Authorization:'Bearer '+code,'X-PMS-Workflow':'4','Content-Type':'application/json'
  },body:JSON.stringify({revision,state})});
  assert.equal((await legacy('POST',0)).status,201);
  const client=roomClient(send), current=await client(code);
@@ -94,8 +94,8 @@ test('older browser builds cannot publish a ledger without the new approval work
  const code=roomCode();
  await roomClient(send)(code,'POST',{revision:0,state:fixture()});
  const saved=await fresh(code);
- for(const op of ['upload','commit','']){
-  const res=await send('/api/demo-room',{method:'PUT',headers:{Authorization:'Bearer '+code,'X-PMS-Action':op},body:'{}'});
+ for(const version of [{},{'X-PMS-Workflow':'3'}])for(const op of ['upload','commit','']){
+  const res=await send('/api/demo-room',{method:'PUT',headers:{Authorization:'Bearer '+code,'X-PMS-Action':op,...version},body:'{}'});
   assert.equal(res.status,428);
  }
  assert.deepEqual(await fresh(code),saved);
@@ -120,4 +120,28 @@ test('Finance proposal survives shared reload and only one competing GM decision
  assert.equal(result.state.credits[0].balance,85000);
  assert.equal(result.state.approvals[0].status,'Disetujui');
  assert.equal(result.state.approvals[0].decidedBy,'QA Master');
+});
+
+test('A shared case keeps TR escalation, Finance response and GM guidance across clients and rejects stale closure',async()=>{
+ const {createCase,updateCase}=await import('../cases.mjs');
+ const {dateJakarta,statuses}=await import('../domain.mjs');
+ const code=roomCode(),state=fixture(),client=roomClient(send);
+ const r=createCase(state,{lot:'A-0101',kind:'billing',name:'QA',reporter:'Pemilik',description:'Jadwal terbit',via:'Phone',due:dateJakarta()},'TR','cs');
+ await client(code,'POST',{revision:0,state});
+ const write=async(action,role,input={})=>{
+   const current=await fresh(code);
+   updateCase(current.state,r.id,action,{note:'Uji '+action,...input},'QA '+role,role);
+   await client(code,'PUT',current);
+ };
+ await write('resolve','fin');
+ const old=await fresh(code);
+ const contact={contact:'QA',via:'Phone',note:'Jelas'};
+ await write('escalate','cs');
+ updateCase(old.state,r.id,'confirm',contact,'TR','cs');
+ await assert.rejects(client(code,'PUT',old),{status:409});
+ await write('decide','master');
+ await write('confirm','cs',contact);
+ const saved=(await fresh(code)).state.requests.find(x=>x.id===r.id);
+ assert.equal(saved.status,statuses[3]);
+ assert.deepEqual(saved.events.map(e=>e.action),['create','resolve','escalate','decide','confirm']);
 });

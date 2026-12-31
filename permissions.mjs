@@ -11,7 +11,7 @@ const master=['master'];
 const table=groups=>Object.fromEntries(groups.flatMap(([roles,names])=>names.map(name=>[name,roles])));
 
 const screenRoles=table([
-  [[...everyone,'hk'],['home','practice']],
+  [[...everyone,'hk'],['home','practice','cases']],
   [everyone,['items','open','done','wo','closed','report']],
   [tenancy,['referrals','lot-type','lot-master','active','inactive','owners','renters']],
   [['cs','fin','master'],['invite','str','invite3','checklist','handover-report']],
@@ -55,7 +55,7 @@ export const canOpen=(role,screen)=>Boolean(screenRoles[screen]?.includes(role))
 export function denial(role,action,{screen='',order=null}={}) {
   const roles=['import-csv','template-csv'].includes(action)?importRoles[screen]:actionRoles[action];
   if(!roles?.includes(role)) return 'Tindakan ini tidak tersedia untuk departemen Anda.';
-  if(['export-grid','export'].includes(action)&&(!canOpen(role,screen)||['enquiries','utilities','approvals'].includes(screen))) return 'Ekspor tidak tersedia untuk tampilan ini.';
+  if(['export-grid','export'].includes(action)&&(!canOpen(role,screen)||['enquiries','utilities','approvals','cases'].includes(screen))) return 'Ekspor tidak tersedia untuk tampilan ini.';
   if(role==='cs'&&order&&orderActions.includes(action)&&order.dept!=='CS') {
     return 'WO '+order.id+' ditangani departemen '+order.dept+'. CS hanya mengubah WO CS.';
   }

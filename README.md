@@ -1,4 +1,17 @@
-# Manhattan PMS v2.5.3
+# Manhattan PMS v2.5.4
+
+## Permintaan penghuni
+
+1. Masuk sebagai **Customer Service (TR)**. Pilih **Catat permintaan** di Home. Isi unit, jenis, pelapor, uraian dan cara komunikasi. Periksa tim tujuan dan target. Target awal besok dapat diubah. Jika belum ada nama petugas, tim tujuan bertanggung jawab.
+2. Buka **Permintaan penghuni**. Cari unit, nomor laporan, nama, departemen atau invoice. Pilih **Lewat batas** untuk mengejar pekerjaan terlambat. Catat telepon, pesan, janji bayar atau perkembangan di laporan yang sama.
+3. Engineering menerima WO otomatis untuk masalah teknis. Housekeeping melaporkan hasil kebersihan. Finance memeriksa tagihan. TR mencatat layanan sendiri serta hasil koordinasi dengan Security, Management atau Developer/CR. Hubungi mereka dan penghuni secara terpisah. Demo tidak mengirim pesan.
+4. Pilih **Eskalasi ke GM** jika perlu arahan. Master membuka **Menunggu GM** dan memilih **Beri arahan GM**. Arahan tidak mengubah saldo. Koreksi keuangan memerlukan pengajuan Finance dan persetujuan GM tersendiri.
+5. Setelah petugas melaporkan hasil, TR membuka **Konfirmasi penghuni**. Hubungi penghuni dan catat tanggapan. Jika masalah berlanjut, kembalikan ke petugas dengan nomor yang sama. Jika penghuni belum menjawab, catat upaya menghubungi dan biarkan terbuka.
+
+**Latihan keberatan tagihan**. Pilih **Mulai latihan Q7A** lalu **Coba keberatan tagihan**. Simpan contoh dengan invoice fiktif. Buka **Panduan Latihan**, ganti ke **Finance**, buka keberatan dan laporkan hasil. Kembali sebagai TR untuk konfirmasi. Untuk menguji eskalasi, gunakan **Master** dalam latihan yang sama. Data latihan hanya di tab itu. Untuk pengujian bersama di beberapa perangkat, gunakan **Sinkronisasi** dan kode ruang yang sama di luar mode latihan.
+
+Alur WO manual sebelumnya tetap tersedia di Customer Services. Semua permintaan tampil bersama di **Permintaan penghuni**. Muat ulang seluruh tab lama saat berganti versi.
+
 
 Pilih **Mulai latihan Q7A**. Ikuti laporan CS, kembali ke Panduan Latihan untuk berganti ke Engineering lalu kembali ke CS untuk konfirmasi penghuni sebelum melanjutkan ke Finance. Pilih **Master → Home** untuk memeriksa antrean dan piutang. Semua bukti hanya untuk simulasi. Jangan gunakan data pribadi, nomor rekening atau dokumen asli.
 
@@ -30,7 +43,7 @@ Jalankan dengan Node.js 22 atau lebih baru. Tidak perlu paket tambahan, akun, at
 npm start
 ```
 
-Buka **http://127.0.0.1:4173/** dan pilih **CS**, **Engineering**, **Finance**, atau **Master**. Untuk mengganti peran, keluar lalu pilih profil demo lain. Server hanya mendengarkan di komputer lokal. Gunakan `PORT=4180 npm start` jika port bawaan sedang dipakai.
+Buka **http://127.0.0.1:4173/** dan pilih **Customer Service (TR)**, **Engineering**, **Housekeeping**, **Finance**, atau **Master**. Untuk mengganti peran, keluar lalu pilih profil demo lain. Server hanya mendengarkan di komputer lokal. Gunakan `PORT=4180 npm start` jika port bawaan sedang dipakai.
 
 ### Alur uji utama
 

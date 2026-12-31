@@ -41,8 +41,10 @@ export function readOnlyDetail(screen,r,{modal,detail,E}){
  if(!r)throw Error('Pilih baris terlebih dahulu.');
  const common=detail('Unit',r.lot)+detail('Status',r.status);
  if(screen==='enquiries'){
-   const table=r.bills.length?'<div class="wide month-preview"><table class="invoice-lines"><thead><tr><th>Invoice</th><th>Jenis</th><th>Periode</th><th>Jatuh tempo</th><th>Sisa</th></tr></thead><tbody>'+
-     r.bills.map(i=>'<tr>'+[i.id,i.type,periodLabel(i.period),dateLabel(i.due),money(i.balance)].map(v=>'<td>'+E(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':
+   const table=r.bills.length?'<div class="wide month-preview"><table class="invoice-lines"><thead><tr><th>Invoice</th><th>Jenis</th><th>Periode</th><th>Jatuh tempo</th><th>Sisa</th><th>Permintaan penghuni</th></tr></thead><tbody>'+
+     r.bills.map(i=>'<tr>'+[i.id,i.type,periodLabel(i.period),dateLabel(i.due),money(i.balance)].map(v=>'<td>'+E(v)+'</td>').join('')+
+       '<td>'+[['dispute','Keberatan'],['collection','Tindak lanjut']].map(([kind,label])=>
+       '<button type="button" data-bill-case="'+E(i.id)+'" data-lot="'+E(r.lot)+'" data-kind="'+kind+'">'+label+'</button>').join(' ')+'</td></tr>').join('')+'</tbody></table></div>':
      '<p class="wide">Tidak ada tagihan terbuka.</p>';
    return modal('Rincian saldo · '+r.lot,common+detail('Nama',r.recipient)+detail('Peran',r.party)+detail('Sisa tagihan',money(r.balance))+
      detail('Lewat jatuh tempo',money(r.overdue))+table+'<p class="wide muted">Verifikasi identitas penanya sebelum menyampaikan saldo. Hubungi Finance untuk pembayaran atau koreksi.</p>');

@@ -19,7 +19,7 @@ export function queues(role,today=dateKey(dateJakarta())) {
     approvals:def('Menunggu persetujuan GM','approvals',r=>r.status==='Menunggu'),
     enquiry:def('Saldo penghuni','enquiries',r=>r.balance>0),
     cr:def('Menunggu Developer/CR','referrals',r=>!r.resolution),
-    routed:def('Menunggu BUAT WO','open',r=>!r.referredTo&&r.status===statuses[2]&&!r.woId),
+    routed:def('Menunggu BUAT WO','open',r=>!r.referredTo&&!r.direct&&r.status===statuses[2]&&!r.woId),
     meters:def('Meter perlu tinjauan','meters',r=>r.flags.length&&!r.confirmed),
     held:def('Rekonsiliasi STR','ipl',r=>r.strHold),
     draft:def('Draf aktif · semua periode','drafts',r=>!r.postedAt&&!r.voided),
@@ -44,7 +44,7 @@ export function deskSummary(db,role,period,screens,E) {
   return (finance?section('Piutang semua periode',['balance','overdue','approvals'])+section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']):'')+
     (cs?section('Unit & penghuni',['inventory','owners','handed','leases','expired']):'')+
     (role==='eng'?section('Pemeriksaan · '+periodLabel(period),['meters','handed']):'')+
-    section('Tindak lanjut',cs?['routed','confirmations','pending','noStaff','late','cr',...(role==='cs'?['enquiry']:[])]:['pending','noStaff','late']);
+    section('Tindak lanjut',cs?['routed','pending','noStaff','late','cr',...(role==='cs'?['enquiry']:[])]:['pending','noStaff','late']);
 }
 
 export function setupHandover(screens) {
