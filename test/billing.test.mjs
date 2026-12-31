@@ -434,7 +434,7 @@ test('CSV exports carry plain numbers and dd/mm/yyyy dates; the screen keeps Rup
   const text=stringifyCSV(csvRows(screen.columns,screen.rows(db,period)));
   assert.doesNotMatch(text,/Rp/);
   assert.match(text,new RegExp(','+mc.total+',0,0,'+mc.total+','));
-  assert.match(text,/"20\/01\/2027"/);
+  assert.match(text,/"20\/12\/2026"/);
   assert.match(screen.columns.find(c=>c.label==='Total').value(mc),/^Rp\u00a0[\d.]+$/);
   for(const [name,def] of Object.entries(operationsScreens)) {
     if(!def.columns) continue;

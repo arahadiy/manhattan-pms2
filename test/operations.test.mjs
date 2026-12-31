@@ -56,7 +56,7 @@ test('meter hold and billing snapshots, renter recipient, IPL credit and payment
  o.addCharge(db,{lot:'Q7A',period,code:'BRG-001',qty:2,reference:'QA-WO'},actor);
  const bill=o.billingPreview(db,'Q7A',period);
  assert.equal(bill.recipient,'Penyewa Contoh');
- assert.equal(bill.due,'2027-01-20');
+ assert.equal(bill.due,'2026-12-20');
  assert.equal(bill.IPL,Math.round(3871175*15/31));
  assert.equal(bill.credit,5000);
  assert.equal(bill.water,4076);
@@ -88,7 +88,7 @@ test('room state is isolated and stale concurrent writes fail',async t=>{
  for(let i=0;i<40;i++){try{if((await fetch(base)).ok)break;}catch{}await setTimeout(50);}
  const state=reset();
  async function call(code,method='GET',data){
-  const r=await fetch(room,{method,headers:{Authorization:'Bearer '+code,'X-PMS-Workflow':'4','Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
+  const r=await fetch(room,{method,headers:{Authorization:'Bearer '+code,'X-PMS-Workflow':'5','Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
   return [r.status,await r.json()];
  }
  assert.equal((await call('invalid'))[0],401);

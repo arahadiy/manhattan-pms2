@@ -155,7 +155,7 @@ test('A single IPL run spans years, rates and renters, applying each credit at m
   assert.equal(bills.reduce((sum,i)=>sum+i.total,0),preview.issueTotal);
   assert.equal(a.balance,0);
   assert.equal(b.balance,0);
-  assert.deepEqual(bills.map(i=>i.due),['2027-01-20','2027-02-20','2027-02-20','2027-03-20']);
+  assert.deepEqual(bills.map(i=>i.due),['2026-12-20','2027-01-20','2027-01-20','2027-02-20']);
   assert.deepEqual(bills.map(i=>i.recipient),['Pemilik Uji Q7A','Pemilik Uji Q7A','Penyewa Uji','Penyewa Uji']);
   assert.ok(bills.every(i=>i.draftId===db.drafts.find(d=>!d.voided&&d.period===i.period).id));
   assert.equal(view(db,quarter).state,'Terbit');

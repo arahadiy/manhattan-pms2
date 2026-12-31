@@ -20,7 +20,7 @@ test('Dashboard links resolve to accessible queues and reflect cash and due date
    }
  }
  const all=accountRows(db),rows=all.filter(queues('master').overdue.match);
- assert.equal(rows.length,2);
+ assert.equal(rows.length,d.dateJakarta().slice(0,2)>'20'?3:2);
  assert.equal(all.reduce((n,x)=>n+x.balance,0),db.invoices.reduce((n,i)=>n+o.outstanding(i),0));
  assert.equal(operationsScreens.renters.rows(db).filter(queues('cs').expired.match).length,1);
  assert.ok(!can('eng','post-month')&&can('fin','post-month'));

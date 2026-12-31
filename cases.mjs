@@ -49,6 +49,7 @@ export function createCase(db,input,actor,role){
   if(kind==='technical'&&!categories.some(c=>c.name===category&&c.dept==='Engineering'))throw Error('Pilih jenis pekerjaan Engineering.');
   const data={...input,date,category,description:need(input.description,'Uraian laporan')};
   const unit=lotOf(db,input.lot), invoiceId=text(input.invoiceId);
+  if(kind==='collection'&&db.requests.some(r=>r.kind==='collection'&&r.invoiceId===invoiceId&&!r.closedDate))throw Error('Tindak lanjut sudah aktif. Cari nomor invoice di Permintaan penghuni.');
   if(dept==='Finance'){
     if(!invoiceId&&(['dispute','collection'].includes(kind)||beforeHandover(unit,date)))
       throw Error('Pilih invoice unit ini. Untuk unit sebelum STR, Finance memerlukan nomor invoice.');

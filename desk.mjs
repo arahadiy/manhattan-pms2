@@ -41,6 +41,7 @@ export function deskSummary(db,role,period,screens,E) {
     return '<button type="button" class="stat '+(list.length&&['approvals','confirmations','held','overdue','late','routed','meters'].includes(key)?'attention':'')+'" data-screen="'+screen+'" data-queue="'+key+'"><span>'+E(title)+'</span><strong>'+E(value)+'</strong>'+count+'</button>';
   }).join('')+'</div></section>';
   const finance=['fin','master'].includes(role), cs=['cs','master'].includes(role);
+  if(role==='fin')return section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']);
   return (finance?section('Piutang semua periode',['balance','overdue','approvals'])+section('Penagihan · '+periodLabel(period),['held','meters','readyIPL','readyWE','ready','draft']):'')+
     (cs?section('Unit & penghuni',['inventory','owners','handed','leases','expired']):'')+
     (role==='eng'?section('Pemeriksaan · '+periodLabel(period),['meters','handed']):'')+

@@ -1,4 +1,4 @@
-import {dateJakarta,dateTimeLabel,money,statuses,channels,isReferral,categories,verifyRequest,routeRequest,createWO,resolveReferral,addDays} from './domain.mjs';
+import {dateJakarta,dateKey,dateTimeLabel,money,statuses,channels,isReferral,categories,verifyRequest,routeRequest,createWO,resolveReferral,addDays} from './domain.mjs';
 import {outstanding,dateLabel} from './operations.mjs';
 import {allowsCase,visibleCase,updateCase,correctionPending,needsRecheck} from './cases.mjs';
 import {caseDue,caseStep,caseLabel,casePic} from './case-list.mjs';
@@ -89,7 +89,8 @@ export function showCase(db,r,ui){
     detail('Pelapor',r.name+' · '+r.via)+detail('Ditangani oleh',[deptOf(r),casePic(db,r)].filter((p,i,a)=>p&&a.indexOf(p)===i).join(' · '))+
     detail('Status',changed?'Perlu diperiksa ulang':r.status)+detail(done?'Tanggal selesai':'Target selesai',done?r.closedDate:caseDue(db,r)||'Belum diatur')+
     (invoice?detail('Invoice',invoice.id)+detail('Sisa tagihan',invoice.voided?'Dibatalkan':money(outstanding(invoice))+' · Jatuh tempo '+dateLabel(invoice.due)):'')+
-    warning+'<div class="wide follow-actions">'+actions.map(([key,label],i)=>'<button type="button" class="button '+(i===0&&!done?'primary':'')+'" data-follow="'+key+'">'+E(label)+'</button>').join('')+'</div>'+
+    warning+'<div class="wide follow-actions">'+
+    (unpaid&&!done&&invoice.due<dateKey(dateJakarta())?'<button type="button" data-collect="remind" data-collect-id="'+E(invoice.id)+'">Catat pengingat / janji</button>':'')+actions.map(([key,label],i)=>'<button type="button" class="button '+(i===0&&!done?'primary':'')+'" data-follow="'+key+'">'+E(label)+'</button>').join('')+'</div>'+
     (order?workHistory(r):'')+
     '<h3 class="wide">Riwayat permintaan</h3><ol class="wide follow-history">'+events+'<li><strong>Laporan awal</strong> · '+E(r.date)+
     '<small>'+E([r.name,r.reporter,r.via,r.category,r.coordinator||r.recordedBy||r.verifiedBy,r.sourceId].filter(Boolean).join(' · '))+'</small>'+

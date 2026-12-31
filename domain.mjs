@@ -1,3 +1,4 @@
+import {assertOpen} from './periods.mjs';
 // Business rules for synthetic demonstrations; no network or browser dependencies.
 export const statuses = ['Pesan Diterima', 'Dalam Pengecekan', 'Dalam Proses', 'Selesai', 'Menunggu Konfirmasi'];
 export const channels = ['Phone', 'Visit', 'Letter', 'WhatsApp', 'Social Media', 'Google Review', 'In Person Recording'];
@@ -368,6 +369,7 @@ export function closeWO(db,id,input,role) {
   requireOwner(order,role);
   const startDate = needDate(input.startDate,'Tanggal mulai pekerjaan');
   const closeDate = needDate(input.closeDate,'Tanggal penutupan');
+  if(order.type==='EX'&&order.lines.some(l=>!l.removed&&isBillable(order,l)))assertOpen(db,dateKey(closeDate));
   const startTime = clean(input.startTime);
   const closeTime = clean(input.closeTime);
   requireThat(validTime(startTime) && validTime(closeTime), 'Jam mulai dan tutup harus dalam format jj:mm.');

@@ -1,4 +1,16 @@
-# Manhattan PMS v2.5.4
+# Manhattan PMS v2.6.0
+
+## Mulai sebagai Finance
+
+1. Buka **Ringkasan Finance** untuk melihat tagihan, transfer, tunggakan, penerimaan, pengajuan ke GM dan tutup buku. Di Home, pilih unit siap tagih atau periksa meter dan STR terlebih dahulu.
+2. Pilih **Denda & invoice → Lihat contoh invoice** untuk melihat format cetak. Untuk menerbitkan, pilih unit dan periode, tekan **Generate**, periksa satu draf, lalu **Terbitkan & cetak**. Gunakan kertas Letter dan matikan header serta footer browser. Jika dialog cetak dibatalkan, invoice tetap terbit. Gunakan **Daftar Invoice → Cetak Invoice** untuk salinan.
+3. Di **Rekonsiliasi bank**, masukkan transfer fiktif atau impor CSV. Periksa penerima dan pembagian antar-invoice sebelum menyimpan. Sisa dana tetap milik debitur yang sama. Cetak kuitansi dari riwayat pembayaran.
+4. Buka **Tunggakan** untuk memeriksa umur piutang dan janji bayar. Koordinasikan dengan TR, catat hasilnya dan eskalasikan ke GM bila perlu. Kirim pengingat secara manual. Demo tidak terhubung ke bank atau WhatsApp.
+5. Periksa **Laporan bulanan** lalu **Tutup buku** setelah bulan berakhir. Selesaikan daftar kendala. Untuk membuka kembali, Finance mengajukan alasan dan GM memutuskan. Pembayaran baru untuk piutang lama tetap bisa dicatat di bulan terbuka.
+
+**Denda** awalnya hanya simulasi 5% dari sisa IPL. Setelah dasar, tahap dan cara hitung dikonfirmasi, Master dapat membuka **Finance → Denda & invoice → Atur denda**. Tahap pertama dihitung pada bulan setelah bulan jatuh tempo, atas sisa yang belum dibayar saat proses penagihan. Denda tidak berbunga. Periksa sengketa, koreksi dan saldo transfer sebelum menerbitkan. Gunakan tagihan susulan jika IPL sudah terbit. Periksa kembali draf lama saat berganti versi.
+
+**Format demo** memakai data fiktif dan kolom tanda tangan kosong. Tagihan bulanan baru jatuh tempo tanggal 20 pada bulan tagihan. Tagihan yang sudah terbit mempertahankan tanggalnya. PPJU persentase dihitung dari listrik dan tidak boleh dipakai bersamaan dengan PJU tetap. Tarif lama tetap berlaku sampai diubah.
 
 ## Permintaan penghuni
 

@@ -619,3 +619,17 @@ dialog::backdrop { background: rgb(15 34 25 / 48%); }
   .case-row .case-owner { grid-column: 1 / -1; display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .65rem; }
   .case-row .case-step { background: var(--pale); padding: .5rem .65rem; border-radius: var(--radius); }
 }
+.fin-links {display:flex;flex-wrap:wrap;gap:.55rem;padding:.7rem 0}
+.fin-wrap {display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+.fin-wrap .table-tools {flex-wrap:wrap}
+.fin-wrap .invoice-lines {width:100%;font-size:1rem}
+.fin-wrap .invoice-lines th{text-align:left}
+.fin-wrap .invoice-lines th.amount{text-align:right}
+.fin-wrap .invoice-lines td{overflow-wrap:anywhere}
+.fin-wrap .grid-scroll {overflow:auto}
+.fin-wrap .desk p {margin:.55rem 0}
+.fin-wrap button,.fin-links button {min-height:38px}
+.bank-panel small{display:block}
+#dialog:has(.preview-paper){width:min(870px,calc(100vw - 16px))}
+.preview-paper{overflow:auto;background:#dce4df;padding:1rem}
+.preview-paper .mc-paper{box-sizing:content-box;max-width:none;margin:0 auto 12px;padding:40.5pt 53.25pt 30pt 39.75pt}

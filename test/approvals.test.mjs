@@ -62,7 +62,8 @@ test('A changed invoice, request payload or displayed amount invalidates approva
   };
   r.amount=10000;check();r.amount=1000;
   r.payload.amount='2000';check();r.payload.amount='1000';
-  pay(db,inv.id);check();
+  assert.throws(()=>pay(db,inv.id),/menunggu/);
+  inv.paid+=100;check();inv.paid-=100;
   decide(db,r,false);
   assert.equal(db.creditNotes.length,0);
 });
