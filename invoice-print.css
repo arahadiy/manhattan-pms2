@@ -1,0 +1,175 @@
+/* Source dimensions are in PDF points, on US Letter. Other printouts stay on A4. */
+@page manhattanBill { size: letter portrait; margin: 40.5pt 53.25pt 30pt 39.75pt; }
+@media print {
+  body:has(#print-sheet:not([hidden]) > .mc-paper),
+  body:has(#print-sheet:not([hidden]) > .mc-paper) #app,
+  #print-sheet:not([hidden]):has(> .mc-paper) {
+    page: manhattanBill;
+    background: white;
+    margin: 0;
+    padding: 0;
+    position: static !important;
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
+}
+.mc-paper {
+  page: manhattanBill;
+  width: 519pt;
+  max-width: 100%;
+  font: 10.8pt/14.6pt Arial, "Liberation Sans", sans-serif;
+  color: #000;
+  background: white;
+  overflow-wrap: anywhere;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  --mc-green: #82e0aa;
+  --mc-stroke: .75pt solid black;
+  --mc-split: minmax(0,1fr) 99.75pt;
+}
+.mc-paper + .mc-paper { break-before: page; }
+.mc-paper, .mc-paper * { box-sizing: border-box; }
+.mc-top { position: relative; height: 90pt; }
+.mc-logo { position: absolute; left: 99.75pt; top: 0; width: 139.5pt; height: 63.5pt; }
+.mc-location {
+  position: absolute;
+  left: 0;
+  top: 63pt;
+  width: 320pt;
+  text-align: center;
+  font: 8.5pt/9pt Arial, "Liberation Sans", sans-serif;
+}
+.mc-name { position: absolute; top: 17pt; right: 3pt; font: bold 20.5pt/24pt Arial, sans-serif; }
+.mc-flag { position: absolute; top: 50pt; right: 4pt; font: bold 7.4pt/10pt Arial,sans-serif; color: #76251b; }
+.mc-meta {
+  display: grid;
+  grid-template-columns: 41% 29% 30%;
+  grid-template-rows: 1fr auto;
+  padding: 5pt 10pt 5pt 11pt;
+  min-height: 58pt;
+  gap: 4pt 0;
+  background: #e9f7ef;
+  font: bold 9pt/11pt Arial, sans-serif;
+}
+.mc-meta strong { display: block; font: bold 10.25pt/14pt Arial, sans-serif; padding-top: 1pt; }
+.mc-meta > :nth-child(2) { text-align: center; }
+.mc-meta > :nth-child(3) { text-align: right; }
+.mc-meta > :nth-child(3) strong { font-size: 12.35pt; }
+.mc-unit { grid-column: 1/-1; display: flex; justify-content: space-between; font: bold 10pt/13pt Arial, sans-serif; }
+.mc-cap,.mc-total,.mc-row { display: grid; grid-template-columns: var(--mc-split); }
+.mc-cap,.mc-total {
+  background: var(--mc-green);
+  border: var(--mc-stroke);
+  font: bold 10pt/13pt Arial, sans-serif;
+  text-align: center;
+}
+.mc-total { text-align: right; line-height: 18pt; break-after: avoid; }
+.mc-total > :first-child { padding-right: 3pt; }
+.mc-body {
+  border-inline: var(--mc-stroke);
+  min-height: calc(361pt - var(--mc-reserve, 0pt));
+  position: relative;
+}
+.mc-body::after {
+  content: "";
+  border-left: var(--mc-stroke);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 99pt;
+}
+.mc-cap > :last-child,.mc-total > :last-child { border-left: var(--mc-stroke); }
+.mc-row { break-inside: avoid; padding-top: 12.7pt; }
+.mc-row:first-child { padding-top: 9.5pt; }
+.mc-label {
+  display: grid;
+  grid-template-columns: 15.5pt minmax(0,1fr);
+  padding: 0 5pt 0 4.5pt;
+  white-space: pre-wrap;
+}
+.mc-divider { position: relative; height: 14.6pt; }
+.mc-divider::after { content: ""; position: absolute; width: 294pt; max-width: 100%; top: 55%; left: 0; border-top: .8pt dashed black; }
+.mc-val { display: flex; justify-content: space-between; padding: 0 2pt 0 1.5pt; font-variant-numeric: tabular-nums; }
+.mc-row .mc-val { font-size: 10.4pt; }
+.mc-prior {font: 9pt/12pt Arial,sans-serif; text-align:right;padding:3pt 0;}
+.mc-paper:has(.mc-prior) .mc-body {min-height:calc(329pt - var(--mc-reserve, 0pt));}
+.mc-sign {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 135pt;
+  grid-template-rows: 1fr auto 14pt;
+  column-gap: 12pt;
+  min-height: 111pt;
+  padding: 13pt 9pt 0 2pt;
+  break-inside: avoid;
+}
+.mc-date { grid-column: 2; text-align: center; font: bold 9.8pt/14pt Arial,sans-serif; }
+.mc-bank { grid-row: 2; padding-bottom: 8pt; white-space: pre-line; font: bold 11.9pt/13.5pt Arial,sans-serif; }
+.mc-finance { grid-column: 2; grid-row: 3; border-top: var(--mc-stroke); text-align: center; }
+.mc-foot {
+  break-inside: avoid;
+  border-top: var(--mc-stroke);
+  padding: 4pt 0 0 2pt;
+  font: italic 9pt/12pt Arial, sans-serif;
+}
+.mc-foot b { font: bold 10pt/13pt Arial, sans-serif; }
+
+/* Physical tickets share one compact description area with metered usage. */
+.mc-paper[data-bons] .mc-row { font: 10pt/12.5pt Arial, sans-serif; padding-top: 5pt; }
+.mc-paper[data-bons] .mc-divider { height: 12.5pt; }
+.mc-bon { font-size: 9pt; color: #30473b; white-space: pre-wrap; }
+
+@media screen {
+  .preview-paper { min-width:0; }
+  .preview-paper .mc-paper { zoom:var(--fit-bill,1); }
+}
+
+/* Read the same invoice at text size on a phone. The original Letter layout
+   stays available in the preview and is always used for PDF and print. */
+@media screen and (max-width:760px) {
+  .preview-paper:not(.original-size) {padding:0;background:white}
+  .preview-paper:not(.original-size) .mc-paper {
+    zoom:1;width:auto;max-width:100%;padding:0;margin:0;
+    font: max(16px,1rem)/1.45 system-ui,sans-serif;color:var(--ink);
+  }
+  .preview-paper:not(.original-size) .mc-paper + .mc-paper {
+    margin-top:1.5rem;padding-top:1rem;border-top:2px solid var(--line)
+  }
+  .preview-paper:not(.original-size) .mc-top {
+    display:flex;flex-direction:column;align-items:center;height:auto;gap:.35rem;text-align:center;margin-bottom:.8rem
+  }
+  .preview-paper:not(.original-size) .mc-top>* {position:static;font:inherit;width:auto}
+  .preview-paper:not(.original-size) .mc-logo {max-width:70%;height:4.5rem}
+  .preview-paper:not(.original-size) :is(.mc-location,.mc-flag) {font-size:1rem}
+  .preview-paper:not(.original-size) :is(.mc-flag,.mc-name) {font-weight:700}
+  .preview-paper:not(.original-size) .mc-meta {
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;
+    padding:.8rem;gap:.65rem;font:inherit;font-size:1rem
+  }
+  .preview-paper:not(.original-size) .mc-meta>div {font:inherit;text-align:left}
+  .preview-paper:not(.original-size) .mc-meta strong {font:inherit;font-size:1.1em;font-weight:700}
+  .preview-paper:not(.original-size) .mc-unit {flex-wrap:wrap;gap:.35rem}
+  .preview-paper:not(.original-size) :is(.mc-cap,.mc-total) {
+    display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;
+    font:inherit;font-weight:700;padding:.55rem;border:none
+  }
+  .preview-paper:not(.original-size) :is(.mc-cap,.mc-total)>* {border:none;padding:0}
+  .preview-paper:not(.original-size) .mc-body {min-height:0;border:none}
+  .preview-paper:not(.original-size) .mc-body::after {content:none}
+  .preview-paper:not(.original-size) .mc-row {
+    display:grid;grid-template-columns:minmax(0,1fr);padding:.7rem 0;font:inherit;
+    gap:.35rem;border-bottom:1px solid var(--line)
+  }
+  .preview-paper:not(.original-size) .mc-label {grid-template-columns:1.7em minmax(0,1fr);white-space:pre-line;padding:0}
+  .preview-paper:not(.original-size) .mc-val {justify-content:end;gap:.35rem;font:inherit;font-weight:700;padding:0}
+  .preview-paper:not(.original-size) .mc-val:empty {display:none}
+  .preview-paper:not(.original-size) .mc-divider {height:.75rem}
+  .preview-paper:not(.original-size) :is(.mc-bon,.mc-prior,.mc-foot) {font:inherit;font-size:1rem}
+  .preview-paper:not(.original-size) .mc-sign {display:block;min-height:0;padding:.85rem 0}
+  .preview-paper:not(.original-size) .mc-sign>* {font:inherit;text-align:left}
+  .preview-paper:not(.original-size) .mc-bank {font-weight:600;padding:.65rem 0}
+  .preview-paper:not(.original-size) .mc-finance {border:none}
+  .preview-paper:not(.original-size) .mc-foot {padding:.65rem 0 0;border-color:var(--line)}
+  .preview-paper:not(.original-size) .mc-foot b {font:inherit;font-weight:700}
+  .preview-paper:not(.original-size) .mc-foot div {margin-top:.35rem}
+}

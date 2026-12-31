@@ -1,0 +1,36 @@
+.building-options {display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;padding:1rem;background:#f0f7f1;border-radius:.5rem;border:1px solid #c8dfcf}
+.building-options h2,.handoff h2,.run-summary h2 {font-size:1.15rem;margin:0;color:var(--deep)}
+.building-options p,.handoff p,.run-summary p {margin:.25rem 0;line-height:1.45}
+.building-options>div,.building-roles,.run-pair,.run-period {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+.building-options>div button,.building-roles button {flex:auto}
+.building-roles button[aria-pressed=true] {background:var(--deep);color:white}
+.run-pair {justify-content:space-between;gap:.6rem}
+.run-period {margin-top:.55rem;font-size:1rem}
+.run-period input {width:auto}
+.run-teams,.run-tally {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.run-team,.run-submit,.handoff {padding:.9rem 1.05rem}
+.run-team {border:1px solid var(--line);border-left:4px solid #c38a37;border-radius:6px}
+.run-team.ok {border-left-color:#378152}
+.run-team b {font-size:.98rem;color:#80521e}
+.run-team.ok b,.run-ok {color:#14653b}
+.run-summary small,.handoff p {font-size:1rem;color:var(--muted)}
+.run-tally {margin:.8rem 0;grid-template-columns:repeat(4,minmax(0,1fr))}
+.run-tally button {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;justify-content:center;padding:.7rem}
+.run-tally strong {font-size:1.45rem;font-variant-numeric:tabular-nums}
+.run-tally button[data-key=held] {color:#7c451a;background:#fff8ee}
+.run-submit {background:#edf6ee;border-radius:6px;margin-bottom:.45rem}
+.run-summary {border-bottom:1px solid var(--line);padding-bottom:.95rem;margin-bottom:1rem}
+.run-issues {max-height:180px;overflow:auto}
+.handoff details {margin-top:.45rem}
+.handoff summary {cursor:pointer;color:#80521e;font-weight:650}
+.month-status.waiting {color:#76501a;background:#fff4d9}
+@media screen and (max-width:760px){
+ :is(.building-options,.building-roles,.handoff,.run-summary) button {max-width:100%;min-height:44px;overflow-wrap:anywhere}
+ .run-summary,.handoff,.building-options {overflow-wrap:anywhere}
+ .run-teams {grid-template-columns:minmax(0,1fr)}
+ .run-tally {grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+ .run-tally button {display:grid;justify-items:center;align-content:start;gap:.15rem;padding:.6rem .35rem;font-size:1rem}
+ .run-submit button {width:100%}
+ .run-team,.run-submit,.handoff {padding:.8rem}
+}
+.run-print {margin:.65rem 0}

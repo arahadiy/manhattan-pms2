@@ -1,0 +1,70 @@
+.monthly {font-size:1.1rem;overflow-wrap:anywhere}
+.monthly h1 {font-size:1.5rem;line-height:1.25}
+.monthly h2 {font-size:1.18rem;line-height:1.35}
+.monthly p {margin:.4rem 0;color:var(--muted)}
+.month-pad {padding:1rem 1.2rem}
+.month-head,.month-line,.month-actions {display:flex;align-items:center;justify-content:space-between;gap:.5rem .9rem;flex-wrap:wrap}
+.month-actions {justify-content:flex-start;margin:.7rem 0}
+.month-actions button,.month-actions input,.month-actions select,.monthly button {min-height:40px;max-width:100%;font-size:1.05rem}
+.month-actions input {min-width:0;flex:1 0 13rem}
+.month-actions select {width:auto}
+.month-bulk {margin:1rem 0}
+.month-bulk span {color:var(--muted);font-size:1rem;margin-left:auto}
+.month-list {display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line)}
+.month-row {display:grid;grid-template-columns:6rem minmax(0,1fr) minmax(11rem,auto) 10.4rem;align-items:center;text-align:left;gap:.45rem .85rem;padding:.85rem;border:0;border-radius:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.month-row strong:first-child {font-size:1.17rem}
+.month-row small {display:block;color:var(--muted);font-size:1rem}
+.month-row:hover {background:var(--pale)}
+.month-money {text-align:right;font-variant-numeric:tabular-nums}
+.month-status {background:#edf1f4;color:#355271;border-radius:.3rem;font-size:1rem;padding:.2rem .6rem;font-weight:600;width:fit-content}
+.month-status.paid,.month-status.ready {color:#165134;background:#def3e5}
+.month-status.unsent,.month-status.held,.month-status.split {color:#7b420f;background:#fff1d8}
+.month-box {border:1px solid var(--line);border-radius:6px;padding:1rem;margin:.85rem 0}
+.month-box summary {cursor:pointer;color:var(--green);font-weight:650;padding:.35rem 0}
+.month-line {padding:.38rem 0;align-items:baseline;flex-wrap:nowrap}
+.month-line span {min-width:0;overflow-wrap:anywhere}
+.month-line b {font-variant-numeric:tabular-nums;white-space:nowrap}
+.month-total {padding:.55rem 1rem;background:var(--pale);border-radius:.3rem;color:var(--deep);margin:.65rem 0}
+.month-note {font-size:1rem;overflow-wrap:anywhere}
+.month-review {overflow:auto;max-height:44vh}
+.month-review .month-line {border-bottom:1px solid var(--line)}
+.month-steps {margin:.75rem 0 1rem;padding-left:1.45rem}
+.month-steps li {padding:.38rem 0 .38rem .35rem}
+.month-steps .complete {color:var(--green)}
+.monthly .month-actions [data-normal-role=fin]:first-child {background:var(--deep);color:white}
+.fin-wrap>.table-tools .fin-page-select {display:none}
+/* Wide account lists scroll inside the panel. Give each field room for a full word. */
+@media screen {
+ .fin-wrap .panel-title {flex-wrap:wrap}
+ .fin-wrap .grid-scroll .invoice-lines {min-width:54rem}
+ .fin-wrap .month-preview .invoice-lines {min-width:44rem}
+ .fin-wrap .grid-scroll td,.fin-wrap .month-preview td {overflow-wrap:break-word}
+ .fin-wrap .grid-scroll td:first-child,.fin-wrap .month-preview td:first-child {min-width:8rem}
+ .fin-wrap .panel,.fin-wrap .desk,.fin-wrap .toolbar {overflow-wrap:anywhere}
+ .fin-wrap .panel .stat {min-width:0}
+}
+@media screen and (max-width:760px){
+ .fin-wrap .grid-scroll::before {
+   content:"Geser tabel untuk melihat semua kolom →";display:block;position:sticky;left:0;
+   color:var(--muted);padding:.35rem .5rem;font-size:1rem
+ }
+ .fin-wrap>.table-tools {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.65rem}
+ .fin-wrap>.table-tools .fin-page-select {display:grid}
+ .fin-wrap>.table-tools>button {display:none}
+ .fin-wrap button,.fin-links button,.fin-wrap :is(input,select) {min-height:44px;max-width:100%}
+ .fin-wrap input,.fin-wrap select,.month-actions input,.month-actions select {font-size:max(16px,1rem)}
+ .fin-wrap .panel-title .toolbar {padding:0;background:transparent}
+ .fin-wrap .panel-title .toolbar button {flex:1 1 auto}
+ .fin-wrap .toolbar {font-size:1rem}
+ .month-row {grid-template-columns:minmax(4rem,1fr) minmax(0,auto);padding:.9rem .2rem}
+ .month-row span:nth-child(2) {grid-row:2;grid-column:1/-1}
+ .month-status {grid-row:1;grid-column:2;justify-self:end;max-width:100%;text-align:right}
+ .month-money {grid-column:1/-1;text-align:left}
+ .month-pad,.month-box {padding:.8rem}
+ .month-line {flex-wrap:wrap;gap:.15rem .6rem}
+ .month-actions button,.month-actions select {flex:1 1 auto}
+ .month-actions input {flex-basis:100%}
+ .month-bulk span {margin-left:0}
+ .month-line b {white-space:normal;overflow-wrap:anywhere}
+ .month-total {padding:.5rem .65rem}
+}
